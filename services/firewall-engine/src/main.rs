@@ -32,8 +32,28 @@ struct App {
 
 type ApiResult = Result<Json<Value>, (StatusCode, Json<Value>)>;
 
+fn load_dotenv() {
+    let Ok(contents) = std::fs::read_to_string(".env") else {
+        return;
+    };
+    for line in contents.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if let Some((key, value)) = trimmed.split_once('=') {
+            let key = key.trim();
+            let value = value.trim().trim_matches('"').trim_matches('\'');
+            if !key.is_empty() && env::var_os(key).is_none() {
+                env::set_var(key, value);
+            }
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    load_dotenv();
     let rpc = Rpc::new(
         env::var("SOLANA_RPC_URL").unwrap_or_else(|_| "https://api.devnet.solana.com".into()),
     )?;
@@ -72,7 +92,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             auth: Sha256::digest(token).into(),
         }));
     let address = env::var("FIREWALL_BIND").unwrap_or_else(|_| "127.0.0.1:8081".into());
-    axum::serve(tokio::net::TcpListener::bind(address).await?, app).await?;
+    let listener = tokio::net::TcpListener::bind(&address).await?;
+    println!("SpendGuard firewall engine listening on http://{address}");
+    axum::serve(listener, app).await?;
     Ok(())
 }
 

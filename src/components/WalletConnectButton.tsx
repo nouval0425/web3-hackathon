@@ -1,3 +1,15 @@
-export function WalletConnectButton({wallet,onClick,busy}:{wallet:string;onClick:()=>void;busy:boolean}){
-  return <button className="primary" disabled={busy} onClick={onClick}>{wallet?"Disconnect wallet":"Connect CFO wallet"}</button>;
+"use client";
+
+type WalletConnectButtonProps = {
+  wallet: string;
+  onClick: () => void;
+  busy: boolean;
+};
+
+export function WalletConnectButton({ wallet, onClick, busy }: WalletConnectButtonProps) {
+  return (
+    <button type="button" className="sg-btn-primary shrink-0" disabled={busy} onClick={onClick}>
+      {wallet ? "Disconnect wallet" : "Connect CFO wallet"}
+    </button>
+  );
 }

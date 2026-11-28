@@ -37,3 +37,20 @@
 - Added durable dispatch records and atomic, idempotent journal posting after matching the confirmed Solana message. Export routes support Universal Audit, QuickBooks, and Xero CSV.
 - Production build and TypeScript checks passed. PostgreSQL 16 and mocked Solana RPC verified CoA CRUD and protection, Telegram webhook authorization, wallet signing and confirmation, three CSV exports, and an idempotent Approve Once to `6199` / `CC-GEN` that left the vendor unlisted.
 - Live Supabase, Telegram, wallet, and payment checks require the deployment settings in `.env.example`. Replace the seeded placeholder addresses with the provisioned Devnet addresses.
+
+
+## [2026-11-29] Phase 5: Single-Screen Command Center UI
+
+- Status: COMPLETED
+- Antislop Mode: Mode 1 (DURING) selected for this session.
+- Configured semantic CSS custom properties (`--sg-*`) in `src/app/globals.css` and mapped them in `tailwind.config.ts` with WCAG AA verified contrast (>= 4.5:1 for text, >= 4.27:1 for interactive control borders, >= 8.58:1 for focus rings on light and dark surfaces), base-layer pointer/not-allowed cursors, `tabular-nums`, and `prefers-reduced-motion` support. Zero inline styles.
+- Built and refined all functional UI components in `src/components/`: `TopBar.tsx`, `AgentSimulator.tsx`, `FirewallFeed.tsx`, `GeneralLedgerTable.tsx`, `CoaModal.tsx`, `TelegramConfigModal.tsx`, `WalletConnectButton.tsx`, `Modal.tsx`, and `Workspace.tsx`, plus `src/app/icon.svg` and whole-document landmarks (`header`, `nav`, `main`, `footer`).
+- Added explicit empty, loading, and error states across `Workspace`, `FirewallFeed`, `GeneralLedgerTable`, and `CoaModal`, and wired Supabase Realtime subscriptions for `agent_policies`, `transactions_ledger`, `general_ledger`, and `chart_of_accounts`.
+
+## [2026-11-29] Phase 6: End-to-End Verification & Antislop Delivery Gate
+
+- Status: COMPLETED
+- Verified `bun run typecheck`, `bun run build`, and `cargo test --workspace` (6 Rust tests passed across `firewall-engine` and `spendguard-guard`).
+- Verified every interactive workflow and all 5 firewall scenarios plus velocity burst, CoA add/delete + form reset, SPL Memo JSON inspection, 3 CSV exports (`Universal Audit CSV`, `QuickBooks`, `Xero`), modal Escape close & focus restoration, >= 44px tap targets, zero horizontal overflow, zero inline styles, and zero console/page errors via Playwright across `390x844` (Mobile), `768x1024` (Tablet), and `1440x1000` (Desktop).
+- Visually inspected captured screenshots across all 3 viewports and resolved tablet label wrapping and 10:01 countdown rounding.
+- Completed Antislop Mode 1 (DURING) Delivery Gate across all 4 blocks.

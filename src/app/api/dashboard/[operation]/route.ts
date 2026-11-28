@@ -10,7 +10,9 @@ import { POST as faucet } from "@/app/api/v1/faucet/route";
 import { POST as add, DELETE as remove } from "@/app/api/v1/coa/route";
 import { GET as download } from "@/app/api/v1/ledger/export/route";
 import { blinkUrl } from "@/lib/server/actions";
+import { provision } from "@/lib/server/provision";
 import { unfreeze } from "@/lib/server/unfreeze";
+import { normalizeGlCodes } from "@/lib/workspace";
 export const dynamic = "force-dynamic";
 
 async function authorize(request: Request) {
@@ -25,30 +27,55 @@ async function authorize(request: Request) {
 async function snapshot() {
   const sql = db();
   const agentId = configured("SPENDGUARD_AGENT_ID");
-  const [[policy], accounts, vendors, txs, entries, [metrics]] = await Promise.all([
-    sql`select * from public.agent_policies where agent_id=${agentId}`,
-    sql`select * from public.chart_of_accounts order by gl_code`,
-    sql`select * from public.vendor_whitelist where is_whitelisted order by vendor_name`,
-    sql`select * from public.transactions_ledger where agent_id=${agentId} order by created_at desc limit 100`,
-    sql`select * from public.general_ledger order by timestamp desc, journal_id, entry_side limit 200`,
-    sql`select coalesce(sum(amount_usdc) filter(where status='SOFT_BLOCK' and expires_at>now()),0) as pending,
-      count(*) filter(where created_at>=now()-interval '60 seconds') as velocity from public.transactions_ledger where agent_id=${agentId}`
-  ]);
-  if (!policy) throw new HttpError(503, "Provision the agent policy first.");
+  const [row] = await sql<{
+    policy: Record<string, unknown> | null;
+    accounts: unknown[];
+    vendors: unknown[];
+    txs: Array<Record<string, unknown>>;
+    entries: unknown[];
+    pending: string | number;
+    velocity: string | number;
+  }[]>`
+    select
+      (select row_to_json(p) from public.agent_policies p where p.agent_id = ${agentId}) as policy,
+      coalesce((select json_agg(a order by a.gl_code) from public.chart_of_accounts a), '[]'::json) as accounts,
+      coalesce((select json_agg(v order by v.vendor_name) from public.vendor_whitelist v where v.is_whitelisted), '[]'::json) as vendors,
+      coalesce((select json_agg(t) from (select * from public.transactions_ledger where agent_id = ${agentId} order by created_at desc limit 100) t), '[]'::json) as txs,
+      coalesce((select json_agg(g) from (select * from public.general_ledger order by timestamp desc, journal_id, entry_side limit 200) g), '[]'::json) as entries,
+      coalesce((select sum(amount_usdc) from public.transactions_ledger where agent_id = ${agentId} and status = 'SOFT_BLOCK' and expires_at > now()), 0) as pending,
+      (select count(*) from public.transactions_ledger where agent_id = ${agentId} and created_at >= now() - interval '60 seconds') as velocity
+  `;
+  if (!row?.policy) throw new HttpError(503, "Provision the agent policy first.");
+  const asJson = <T,>(v: unknown): T => (typeof v === "string" ? (JSON.parse(v) as T) : (v as T));
+  const policy = asJson<Record<string, unknown>>(row.policy);
+  const accounts = asJson<unknown[]>(row.accounts) ?? [];
+  const vendors = asJson<unknown[]>(row.vendors) ?? [];
+  const txs = asJson<Array<Record<string, unknown>>>(row.txs) ?? [];
+  const entries = asJson<unknown[]>(row.entries) ?? [];
   const balances = await devnet().then(async rpc => {
     const authority = new PublicKey(configured("CFO_WALLET_PUBKEY"));
     const [vault] = PublicKey.findProgramAddressSync([Buffer.from("treasury_vault"),authority.toBuffer()],new PublicKey(configured("SPENDGUARD_PROGRAM_ID")));
     const [token, sol] = await Promise.all([rpc.getTokenAccountBalance(new PublicKey(configured("TREASURY_USDC_TOKEN_ACCOUNT"))),rpc.getBalance(vault)]);
     return {usdc:Number(token.value.uiAmountString),sol:sol/1e9};
   }).catch(()=>({usdc:null,sol:null}));
-  return Response.json({policy,accounts,vendors,txs:txs.map(t=>({...t,blink:t.status==="SOFT_BLOCK"?blinkUrl(t.tx_id):null})),entries,...balances,
-    pending:Number(metrics.pending),velocity:Number(metrics.velocity),telegram:Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CFO_CHAT_ID && process.env.TELEGRAM_WEBHOOK_SECRET && process.env.TELEGRAM_CFO_USER_ID)});
+  return Response.json({
+    policy: { ...policy, allowed_gl_codes: normalizeGlCodes(policy.allowed_gl_codes) },
+    accounts,
+    vendors,
+    txs: txs.map((t) => ({ ...t, blink: t.status === "SOFT_BLOCK" ? blinkUrl(String(t.tx_id)) : null })),
+    entries,
+    ...balances,
+    pending: Number(row.pending),
+    velocity: Number(row.velocity),
+    telegram: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CFO_CHAT_ID && process.env.TELEGRAM_WEBHOOK_SECRET && process.env.TELEGRAM_CFO_USER_ID),
+  });
 }
 async function handle(request: Request,{params}:{params:{operation:string}}) {
   return route(async()=>{
     await authorize(request);
     const name = params.operation;
     if(name==="snapshot" && request.method==="GET") return snapshot();
+    if(name==="provision" && request.method==="POST") return provision(request);
     if(name==="unfreeze" && request.method==="POST") return unfreeze(request);
     const endpoints: Record<string, (r:Request)=>Promise<Response>> = {"POST:execute":execute,"POST:decision":decide,"GET:decision":reconcile,"POST:freeze":freeze,"POST:faucet":faucet,"POST:coa":add,"DELETE:coa":remove,"GET:export":download};
     const handler = endpoints[request.method+":"+name];

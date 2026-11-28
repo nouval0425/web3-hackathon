@@ -62,7 +62,14 @@ export async function callFirewall<T>(path: "/inspect-and-sign" | "/freeze", bod
     cache: "no-store",
     signal: AbortSignal.timeout(28000),
   }).catch(() => { throw new HttpError(502, "Firewall service is unavailable"); });
-  if (!response.ok) throw new HttpError(502, "Firewall could not safely evaluate the request");
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null) as { error?: string } | null;
+    console.error("[SpendGuard firewall error]", response.status, detail);
+    throw new HttpError(
+      response.status >= 400 && response.status < 500 ? response.status : 502,
+      detail?.error || "Firewall could not safely evaluate the request",
+    );
+  }
   return response.json() as Promise<T>;
 }
 
@@ -173,6 +180,53 @@ export async function signAgentSpend(
 
 function instructionDiscriminator(name: string) {
   return createHash("sha256").update(`global:${name}`).digest().subarray(0, 8);
+}
+
+const COMPUTE_BUDGET_PROGRAM = new PublicKey("ComputeBudget111111111111111111111111111111");
+const PHANTOM_LIGHTHOUSE_PROGRAM = new PublicKey("L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95");
+
+// Phantom prepends ComputeBudget and optional Lighthouse guard instructions when signing.
+export function matchesWalletSignedTransaction(
+  signedTx: Transaction,
+  expectedTx: Transaction,
+  expectedPayer: PublicKey,
+): boolean {
+  if (!signedTx.recentBlockhash || !signedTx.feePayer?.equals(expectedPayer) || !signedTx.verifySignatures()) {
+    console.error("[SpendGuard wallet verify] invalid blockhash, payer, or signature");
+    return false;
+  }
+  // Round-trip expectedTx through Solana's Message compiler so per-tx account writability promotion matches.
+  const normalizedExpected = Transaction.from(
+    expectedTx.serialize({ requireAllSignatures: false, verifySignatures: false }),
+  );
+  const core = signedTx.instructions.filter(
+    (ix) => !ix.programId.equals(COMPUTE_BUDGET_PROGRAM) && !ix.programId.equals(PHANTOM_LIGHTHOUSE_PROGRAM),
+  );
+  if (core.length !== normalizedExpected.instructions.length) {
+    console.error("[SpendGuard wallet verify] instruction count mismatch", {
+      got: core.map((ix) => ix.programId.toBase58()),
+      expected: normalizedExpected.instructions.map((ix) => ix.programId.toBase58()),
+    });
+    return false;
+  }
+  const ok = core.every((ix, i) => {
+    const exp = normalizedExpected.instructions[i];
+    return (
+      ix.programId.equals(exp.programId) &&
+      ix.data.equals(exp.data) &&
+      ix.keys.length === exp.keys.length &&
+      ix.keys.every(
+        (k, j) =>
+          k.pubkey.equals(exp.keys[j].pubkey) &&
+          k.isSigner === exp.keys[j].isSigner &&
+          k.isWritable === exp.keys[j].isWritable,
+      )
+    );
+  });
+  if (!ok) {
+    console.error("[SpendGuard wallet verify] instruction payload/account mismatch");
+  }
+  return ok;
 }
 
 export async function prepareBlinkFreeze(agentId: string, txId: string): Promise<Prepared> {

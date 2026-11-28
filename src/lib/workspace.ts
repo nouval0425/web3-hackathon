@@ -25,6 +25,16 @@ export function initialState(sandbox:boolean):Snapshot {
     txs:[],entries:[],usdc:sandbox?1000:null,sol:sandbox?2:null,pending:0,velocity:0,telegram:false};
 }
 export const amountText=(value:number|string|null,digits=2)=>value===null?"Unavailable":Number(value).toLocaleString("en-US",{minimumFractionDigits:digits,maximumFractionDigits:6});
+export function normalizeGlCodes(value:unknown):string[] {
+  if(Array.isArray(value)) return value.map(String).filter(Boolean);
+  if(typeof value==="string") {
+    const trimmed=value.trim();
+    if(!trimmed||trimmed==="{}") return [];
+    const inner=trimmed.startsWith("{")&&trimmed.endsWith("}")?trimmed.slice(1,-1):trimmed;
+    return inner.split(",").map(item=>item.trim().replace(/^"|"$/g,"")).filter(Boolean);
+  }
+  return [];
+}
 export function refreshSandbox(s:Snapshot,now:number) {
   for(const v of s.txs) if(v.status==="SOFT_BLOCK" && Date.parse(v.expires_at!)<=now) v.status="EXPIRED";
   s.pending=s.txs.filter(v=>v.status==="SOFT_BLOCK").reduce((sum,v)=>sum+v.amount_usdc,0);

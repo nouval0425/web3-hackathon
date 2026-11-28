@@ -6,7 +6,7 @@ use anchor_lang::{
 };
 use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
 
-declare_id!("FNEBzJdU781R1ew6VfhqMwPqBYhUQX441mikvic8PPxa");
+declare_id!("HULQafVdttGWDJD5tFYAkcNQBmSj3ppVh55iRcRwVxeP");
 
 const MEMO_PROGRAM: Pubkey =
     anchor_lang::solana_program::pubkey!("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");

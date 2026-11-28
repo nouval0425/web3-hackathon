@@ -2,10 +2,10 @@
 anchor_version = "0.30.1"
 
 [programs.localnet]
-spendguard_guard = "FNEBzJdU781R1ew6VfhqMwPqBYhUQX441mikvic8PPxa"
+spendguard_guard = "HULQafVdttGWDJD5tFYAkcNQBmSj3ppVh55iRcRwVxeP"
 
 [programs.devnet]
-spendguard_guard = "FNEBzJdU781R1ew6VfhqMwPqBYhUQX441mikvic8PPxa"
+spendguard_guard = "HULQafVdttGWDJD5tFYAkcNQBmSj3ppVh55iRcRwVxeP"
 
 [provider]
 cluster = "devnet"

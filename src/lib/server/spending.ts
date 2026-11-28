@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { postSettledDoubleEntryJournal } from "../accounting";
 import type { AgentPolicy, ChartOfAccount, TransactionLedgerRow, VendorWhitelistEntry } from "../types";
+import { normalizeGlCodes } from "../workspace";
 import { db } from "./db";
 import { configured, HttpError } from "./http";
 import { callFirewall, confirmedSpend, devnet, prepareBlinkFreeze, signAgentSpend, submitPrepared, walletAddress, type Dispatch, type Prepared } from "./solana";
@@ -86,7 +87,7 @@ async function getPolicy(agentId: string): Promise<Policy> {
     ), 0) as spent_today from public.agent_policies p where agent_id = ${agentId}
   `;
   if (!policy) throw new HttpError(404, "Agent not found");
-  return policy;
+  return { ...policy, allowed_gl_codes: normalizeGlCodes(policy.allowed_gl_codes) };
 }
 
 async function getVendor(address: string) {

@@ -42,7 +42,26 @@ export async function route(handler: () => Promise<Response>, headers?: HeadersI
     if (typeof error === "object" && error && "code" in error) {
       if (error.code === "23505") return Response.json({ error: "Record already exists" }, { status: 409, headers });
       if (error.code === "23503") return Response.json({ error: "Record is referenced or missing" }, { status: 409, headers });
+      if (error.code === "42P01") {
+        return Response.json(
+          { error: "Database tables are missing. Run supabase/migrations/001, 002, and 003 in Supabase SQL Editor." },
+          { status: 503, headers },
+        );
+      }
+      if (error.code === "28P01") {
+        return Response.json(
+          { error: "Database password in DATABASE_URL was rejected by Supabase." },
+          { status: 503, headers },
+        );
+      }
     }
+    if (process.env.DATABASE_URL && !/^postgres(ql)?:\/\//i.test(process.env.DATABASE_URL)) {
+      return Response.json(
+        { error: "DATABASE_URL must be a postgresql:// connection string, not an https:// URL." },
+        { status: 503, headers },
+      );
+    }
+    console.error("[SpendGuard API]", error);
     return Response.json({ error: "The request could not be completed" }, { status: 500, headers });
   }
 }
