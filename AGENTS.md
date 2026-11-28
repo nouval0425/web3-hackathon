@@ -1,6 +1,6 @@
 Always Use context7 MCP if you need code documentation
 
-Use antislop skill if you want generate UI
+Use antislop skill and DESIGN.md if you want generate UI
 
 ## Tech Stack
 

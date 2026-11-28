@@ -1,0 +1,3 @@
+[workspace]
+members = ["programs/spendguard", "services/firewall-engine"]
+resolver = "2"

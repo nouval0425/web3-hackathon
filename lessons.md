@@ -16,3 +16,16 @@
    - Actual Solana network gas fee (`meta.fee / 1e9`) is stored in `gas_fee_sol NUMERIC(18, 9) NULL` on `transactions_ledger` (and preserved as audit metadata without mixing SOL into `Debit_USDC`/`Credit_USDC`). Accounts `6150` and `1020` remain in Master CoA for Top Bar SOL balance monitoring and Phase 2 Production Accounting (FIFO/WAC cost-basis disposal engine).
 4. **Antislop R-37 & Design Direction**:
    - Never assume or apply generic PRD palettes when the user has their own `DESIGN.md`. Until `DESIGN.md` is supplied, keep `FRONTEND_GUIDELINES.md` explicitly marked as *draft without direction* with honest default dials (`ENERGY 1 / RHYTHM 1 / MOTION 1`).
+
+## [2026-11-29] Phase 1 Database Integration
+
+- Phase 4 must write both general-ledger rows in one database transaction. The deferred balance constraint checks for one debit and one credit with equal USDC amounts at commit. The ledger references the approved transaction's journal ID and signature.
+- Realtime publication membership enables replication. Browser delivery also requires authenticated grants and row-level read policies. Phase 1 reserves database access for the service role until dashboard authorization is in place.
+
+## [2026-11-29] On-Chain Signing and Gateway Integration
+
+- The gateway signs with the agent session key after verifying the firewall's signature, the full instruction payload, the configured program and accounts, and the payer. The Rust firewall holds the co-signer key. Give each service file access only to its own private key on deployment.
+- Persist the dispatch before broadcasting and use the same signed message for retries. A wallet approval uses the CFO as fee payer and carries the voucher expiry in the guarded instruction.
+- Keep the full Devnet genesis hash for RPC validation. Solana Actions identifies the same cluster with the shorter CAIP-2 reference.
+- The Windows host build uses Solana's modular 2.x signing and transaction crates. The umbrella SDK enabled hardware precompile dependencies that required an extra OpenSSL installation.
+- Use native PostgreSQL to smoke-test the gateway's pooled transactions. The single-connection PGlite socket harness returned inconsistent results when the gateway used multiple connections.

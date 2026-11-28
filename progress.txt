@@ -12,3 +12,28 @@
   - [x] IMPLEMENTATION_PLAN.md: Locked 6-phase execution roadmap.
 - Pending Input:
   - [ ] Custom DESIGN.md from user (to be synchronized into FRONTEND_GUIDELINES.md and Tailwind CSS variables when provided).
+
+## [2026-11-29] Phase 1: Project Scaffold, Supabase Schema & Accounting Seeds
+
+- Status: Implemented and verified locally. Applying the migration to Supabase and verifying live Realtime delivery require a configured project.
+- Added the Next.js 14 App Router scaffold, strict TypeScript configuration, typed Supabase client, and Rust workspace for the program and firewall service.
+- Added `001_initial_schema.sql` with five tables and four Realtime publication entries. Seeded nine system accounts, `spendguard-agent-01` (`CC-ENG`, allowed GL codes `6110`, `6120`, `6130`, `6199`), and four demo vendors. Wallet and PDA identifiers are provisioning placeholders.
+- Verified the production build, TypeScript checks, `GET /api/health`, and `cargo check --workspace`. Disposable PostgreSQL verified the seed queries, publication membership, anonymous access restrictions, 600-second soft-block expiry, and settled-only balanced journals.
+
+## [2026-11-29] Phase 2: Anchor Spend Guard
+
+- Implemented treasury and policy PDAs, distinct agent and firewall signers, checked SPL USDC transfers, per-transaction and daily caps, SPL Memo inspection, and authorized freeze/unfreeze instructions.
+- Verified host Rust tests and Anchor IDL generation. SBF build and LiteSVM execution remain pending the Solana/Anchor toolchain. Devnet deployment also requires a configured deployment wallet.
+
+## [2026-11-29] Phase 3: Rust Firewall
+
+- Implemented the Axum sidecar, frozen-agent checks, velocity and amount limits, vendor/GL evaluation, RPC simulation, SPL transfer trace inspection, memo construction, and firewall co-signing.
+- The five demo scenarios passed through the running Rust firewall and Next.js gateway with a mocked Solana RPC. The Rust rules test also covered the sixth-request velocity boundary.
+- Used the plan's Devnet RPC simulation option. The live latency target requires a provisioned program, treasury, and agent policy on Devnet.
+
+## [2026-11-29] Phase 4: Gateway and Accounting
+
+- Implemented typed request validation, agent/CFO authorization, execute/decision/freeze routes, chart-of-accounts operations, Devnet SOL faucet, Telegram webhook, and Solana Actions manifest and wallet confirmation.
+- Added durable dispatch records and atomic, idempotent journal posting after matching the confirmed Solana message. Export routes support Universal Audit, QuickBooks, and Xero CSV.
+- Production build and TypeScript checks passed. PostgreSQL 16 and mocked Solana RPC verified CoA CRUD and protection, Telegram webhook authorization, wallet signing and confirmation, three CSV exports, and an idempotent Approve Once to `6199` / `CC-GEN` that left the vendor unlisted.
+- Live Supabase, Telegram, wallet, and payment checks require the deployment settings in `.env.example`. Replace the seeded placeholder addresses with the provisioned Devnet addresses.
