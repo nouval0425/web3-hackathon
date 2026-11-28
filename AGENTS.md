@@ -1,3 +1,26 @@
+Always Use context7 MCP if you need code documentation
+
+Use antislop skill if you want generate UI
+
+## Tech Stack
+
+- Canonical stack reference: `TECH_STACK.md`.
+- Frontend and API gateway: Next.js 14 App Router, TypeScript 5 strict mode, Tailwind CSS 3, Bun 1.1.x.
+- Frontend integrations: `@solana/web3.js`, `@solana/spl-token`, `@swig-wallet/sdk`, Solana Wallet Adapter, `@solana/actions`, and `@coral-xyz/anchor`.
+- Off-chain firewall: Rust, Axum, Tokio, Tower HTTP, LiteSVM, Solana SDK 2.x, SPL Token/Memo, Serde, SHA-256, and Reqwest.
+- On-chain program: Rust + Anchor 0.30.1 (`anchor-lang`, `anchor-spl`) on Solana Devnet.
+- Data and realtime: Supabase PostgreSQL and Realtime with `@supabase/supabase-js`.
+- External integrations: Telegram Bot API webhooks, Jupiter Price API v2, and Pyth Hermes.
+- Put all React components in `src/components/` and use functional components with hooks.
+- Put all HTTP gateway, webhook, Solana Actions/Blinks routes in `src/app/api/`.
+- Never use inline styles. Use Tailwind utility classes or CSS variables in `src/app/globals.css`.
+- Follow a mobile-first responsive approach.
+
+Reference docs: PRD.md, APP_FLOW.md, TECH_STACK.md, FRONTEND_GUIDELINES.md, BACKEND_STRUCTURE.md, IMPLEMENTATION_PLAN.md
+
+Read progress.txt at the start of every session. Update progress.txt after completing any feature. Review lessons.md at session start. Update it after every correction.
+
+
 <!-- antislop:start -->
 ## antislop
 For UI, copy, people, mobile layout, or code comments work, read these installed skill files directly (use these paths even if a same-named global skill exists):
