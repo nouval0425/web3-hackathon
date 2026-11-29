@@ -11,6 +11,8 @@ import { POST as add, DELETE as remove } from "@/app/api/v1/coa/route";
 import { GET as download } from "@/app/api/v1/ledger/export/route";
 import { blinkUrl } from "@/lib/server/actions";
 import { provision } from "@/lib/server/provision";
+import { reconcilePendingDispatches } from "@/lib/server/spending";
+import { ensureLocalTelegramPoller } from "@/lib/server/telegram-poller";
 import { unfreeze } from "@/lib/server/unfreeze";
 import { normalizeGlCodes } from "@/lib/workspace";
 export const dynamic = "force-dynamic";
@@ -25,8 +27,10 @@ async function authorize(request: Request) {
   if (!member || !data.user.identities?.some(i => i.provider === "web3")) throw new HttpError(403, "This wallet is not enrolled as a CFO.");
 }
 async function snapshot() {
+  ensureLocalTelegramPoller();
   const sql = db();
   const agentId = configured("SPENDGUARD_AGENT_ID");
+  await reconcilePendingDispatches(agentId).catch(() => undefined);
   const [row] = await sql<{
     policy: Record<string, unknown> | null;
     accounts: unknown[];

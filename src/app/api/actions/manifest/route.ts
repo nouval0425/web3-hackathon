@@ -4,6 +4,7 @@ const manifest = {
   rules: [
     { pathPattern: "/api/actions/approve/**", apiPath: "/api/actions/approve/**" },
     { pathPattern: "/api/actions/confirm/**", apiPath: "/api/actions/confirm/**" },
+    { pathPattern: "/api/actions/unfreeze/**", apiPath: "/api/actions/unfreeze/**" },
   ],
 };
 

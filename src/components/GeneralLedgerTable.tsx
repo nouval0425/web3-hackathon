@@ -65,23 +65,23 @@ export function GeneralLedgerTable({
   return (
     <section
       aria-labelledby="general-ledger-heading"
-      className="mt-5 mb-10 overflow-hidden rounded-md border border-sg-divider bg-sg-surface"
+      className="mt-6 mb-4 overflow-hidden rounded-2xl border border-sg-control/60 bg-sg-surface"
     >
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-sg-divider px-5 py-4 sm:px-6 sm:py-5">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-sg-divider bg-sg-elevated px-5 py-4 sm:px-6 sm:py-5">
         <div>
           <h2
             id="general-ledger-heading"
-            className="font-serif text-2xl font-normal leading-tight tracking-[-0.03em] text-sg-primary sm:text-[30px]"
+            className="font-tight text-2xl font-medium leading-tight tracking-[-0.025em] text-sg-primary sm:text-[28px]"
           >
             General ledger
           </h2>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-sg-secondary">
             <span>{s.entries.length} entries</span>
             <span
-              className={`inline-flex rounded border px-2 py-0.5 font-medium ${
+              className={`inline-flex rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium ${
                 isBalanced
-                  ? "border-sg-approved bg-sg-approved-bg text-sg-approved"
-                  : "border-sg-hardblock bg-sg-hardblock-bg text-sg-hardblock"
+                  ? "border-sg-approved/40 bg-sg-approved-bg text-sg-approved"
+                  : "border-sg-hardblock/40 bg-sg-hardblock-bg text-sg-hardblock"
               }`}
             >
               {isBalanced ? "Balanced ($0.00 diff)" : `Out of balance ($${amountText(diffUsdc)} diff)`}
@@ -97,7 +97,7 @@ export function GeneralLedgerTable({
             <button
               key={format}
               type="button"
-              className="sg-btn"
+              className="sg-btn-outline"
               disabled={busy}
               onClick={() => download(format)}
             >
@@ -108,11 +108,11 @@ export function GeneralLedgerTable({
       </header>
 
       {loading ? (
-        <div className="px-6 py-10 text-center text-sm text-sg-secondary">
+        <div className="px-6 py-12 text-center text-sm text-sg-secondary">
           Loading double-entry ledger and verifying debit and credit totals...
         </div>
       ) : error ? (
-        <div role="alert" className="m-5 rounded border border-sg-hardblock bg-sg-hardblock-bg p-4 text-sm text-sg-hardblock">
+        <div role="alert" className="m-5 rounded-xl border border-sg-hardblock bg-sg-hardblock-bg p-4 text-sm text-sg-hardblock">
           <p className="font-semibold">Unable to load General Ledger</p>
           <p className="mt-1">{error}</p>
           <button type="button" onClick={retry} className="sg-btn mt-3">
@@ -123,57 +123,57 @@ export function GeneralLedgerTable({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[740px] border-collapse text-left text-[13px]">
             <thead>
-              <tr className="bg-sg-elevated text-sg-secondary">
-                <th scope="col" className="border-b border-sg-divider px-4 py-3 font-medium">
+              <tr className="bg-sg-canvas text-sg-secondary">
+                <th scope="col" className="border-b border-sg-divider px-5 py-3 text-xs font-medium">
                   Journal / UTC
                 </th>
-                <th scope="col" className="border-b border-sg-divider px-4 py-3 font-medium">
+                <th scope="col" className="border-b border-sg-divider px-4 py-3 text-xs font-medium">
                   Vendor
                 </th>
-                <th scope="col" className="border-b border-sg-divider px-4 py-3 font-medium">
+                <th scope="col" className="border-b border-sg-divider px-4 py-3 text-xs font-medium">
                   Cost center
                 </th>
-                <th scope="col" className="border-b border-sg-divider px-4 py-3 font-medium">
+                <th scope="col" className="border-b border-sg-divider px-4 py-3 text-xs font-medium">
                   GL account
                 </th>
-                <th scope="col" className="border-b border-sg-divider px-4 py-3 text-right font-medium">
+                <th scope="col" className="border-b border-sg-divider px-4 py-3 text-right text-xs font-medium">
                   Debit (USDC)
                 </th>
-                <th scope="col" className="border-b border-sg-divider px-4 py-3 text-right font-medium">
+                <th scope="col" className="border-b border-sg-divider px-4 py-3 text-right text-xs font-medium">
                   Credit (USDC)
                 </th>
-                <th scope="col" className="border-b border-sg-divider px-4 py-3 font-medium">
+                <th scope="col" className="border-b border-sg-divider px-5 py-3 text-xs font-medium">
                   Audit
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-sg-divider">
               {s.entries.map((row) => (
-                <tr key={row.entry_id} className="border-b border-sg-divider last:border-b-0">
-                  <td className="px-4 py-3 font-mono text-xs tabular-nums text-sg-primary">
+                <tr key={row.entry_id} className="hover:bg-sg-elevated/40">
+                  <td className="px-5 py-3.5 font-mono text-xs tabular-nums text-sg-primary">
                     <span className="font-semibold">{row.journal_id}</span>
                     <small className="mt-0.5 block font-sans text-xs text-sg-secondary">
                       {new Date(row.timestamp).toISOString().slice(0, 19).replace("T", " ")}
                     </small>
                   </td>
-                  <td className="px-4 py-3 text-sg-primary">
+                  <td className="px-4 py-3.5 text-sg-primary">
                     <span className="font-medium">{row.vendor_name}</span>
                     <small className="mt-0.5 block font-mono text-xs text-sg-secondary">{row.agent_id}</small>
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs tabular-nums text-sg-primary">
+                  <td className="px-4 py-3.5 font-mono text-xs tabular-nums text-sg-primary">
                     {row.cost_center}
                   </td>
-                  <td className="px-4 py-3 text-sg-primary">
+                  <td className="px-4 py-3.5 text-sg-primary">
                     <span className="font-mono font-semibold tabular-nums">{row.gl_code}</span>
                     <small className="mt-0.5 block text-xs text-sg-secondary">{row.account_name}</small>
                   </td>
-                  <td className="px-4 py-3 text-right font-mono tabular-nums text-sg-primary">
+                  <td className="px-4 py-3.5 text-right font-mono tabular-nums text-sg-primary">
                     {amountText(row.debit_usdc)}
                   </td>
-                  <td className="px-4 py-3 text-right font-mono tabular-nums text-sg-primary">
+                  <td className="px-4 py-3.5 text-right font-mono tabular-nums text-sg-primary">
                     {amountText(row.credit_usdc)}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-5 py-3.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -190,7 +190,7 @@ export function GeneralLedgerTable({
                           href={row.solscan_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-xs font-medium text-sg-accent-ink underline"
+                          className="inline-flex min-h-[44px] items-center px-1 text-xs font-medium text-sg-primary underline"
                         >
                           Solscan
                         </a>
@@ -203,14 +203,14 @@ export function GeneralLedgerTable({
           </table>
 
           {s.entries.length === 0 && (
-            <p className="px-5 py-8 text-center text-sm text-sg-secondary">
-              No settled journals posted yet. Run the Infrastructure scenario (auto-approve under $10) or approve a voucher in the queue to record a balanced debit and credit pair.
+            <p className="px-5 py-10 text-center text-sm text-sg-secondary">
+              No settled journals posted yet. Auto-approved AI agent payments (under $10) or vouchers approved in Telegram appear here as balanced debit and credit rows.
             </p>
           )}
         </div>
       )}
 
-      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-sg-divider bg-sg-canvas px-5 py-3.5 text-[13px] tabular-nums sm:px-6">
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-sg-divider bg-sg-elevated px-5 py-3.5 text-[13px] tabular-nums sm:px-6">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
           <span>
             Total debit <strong className="font-mono text-sg-primary">{amountText(totalDebitMicro / 1e6)}</strong> USDC
@@ -232,10 +232,12 @@ export function GeneralLedgerTable({
             </span>
           </div>
 
-          <div>
-            <p className="mb-1.5 text-xs font-semibold text-sg-primary">On-chain SPL Memo payload</p>
-            <pre className="overflow-x-auto rounded border border-sg-divider bg-sg-elevated p-3.5 font-mono text-xs leading-relaxed text-sg-primary">
-              {JSON.stringify(voucher?.memo_payload ?? { ih: entry.memo_hash }, null, 2)}
+          <div className="sg-dark-surface rounded-xl bg-sg-forest p-4">
+            <p className="mb-2 text-xs font-medium text-sg-forest-muted">On-chain SPL Memo payload</p>
+            <pre className="m-0 overflow-x-auto rounded-lg border border-sg-canvas/15 bg-sg-primary p-3.5 font-mono text-xs leading-relaxed text-sg-canvas">
+              <code className="whitespace-pre-wrap break-all">
+                {JSON.stringify(voucher?.memo_payload ?? { ih: entry.memo_hash }, null, 2)}
+              </code>
             </pre>
           </div>
 

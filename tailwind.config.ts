@@ -34,6 +34,7 @@ const config: Config = {
       fontFamily: {
         serif: ['Georgia', '"Times New Roman"', 'serif'],
         sans: ['Inter', '"Segoe UI"', 'system-ui', '-apple-system', 'sans-serif'],
+        tight: ['var(--font-inter-tight)', 'Inter', '"Segoe UI"', 'system-ui', 'sans-serif'],
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
     },

@@ -54,3 +54,28 @@
 - Verified every interactive workflow and all 5 firewall scenarios plus velocity burst, CoA add/delete + form reset, SPL Memo JSON inspection, 3 CSV exports (`Universal Audit CSV`, `QuickBooks`, `Xero`), modal Escape close & focus restoration, >= 44px tap targets, zero horizontal overflow, zero inline styles, and zero console/page errors via Playwright across `390x844` (Mobile), `768x1024` (Tablet), and `1440x1000` (Desktop).
 - Visually inspected captured screenshots across all 3 viewports and resolved tablet label wrapping and 10:01 countdown rounding.
 - Completed Antislop Mode 1 (DURING) Delivery Gate across all 4 blocks.
+
+## [2026-11-29] Phase 7: SpendGuard Editorial Landing Page & Workspace Routing
+
+- Status: COMPLETED
+- Antislop Mode: Mode 1 (DURING) selected for this session.
+- Moved the interactive Treasury Command Center from `/` to `/workspace` (`src/app/workspace/page.tsx`) and updated `src/components/TopBar.tsx` with direct navigation back to `/`.
+- Self-hosted the variable latin `Inter Tight` font (`src/app/fonts/inter-tight-latin.woff2` via `next/font/local`) and the four supplied 320x320 glossy 3D WebP icons (`public/icons/approve.webp`, `verify.webp`, `transact.webp`, `audit.webp`) to ensure zero CORS mask failures and offline builds.
+- Built the SpendGuard editorial landing page at `/` (`src/app/page.tsx`, `src/app/landing.css`, `src/components/LandingHero.tsx`, `src/components/LandingArchitecture.tsx`) featuring a 75/25 desktop proportional hero (`--u = min(100vw/1440, 100dvh/960)`), single-clock Web Animations API engine (`window.__sgHeroClock`) cycling Approve -> Verify -> Transact -> Audit with color-matched masked 3D icon tinting, 18% fractal noise grain, curved S-notch cream stats strip with verifiable SpendGuard controls (`2-of-2`, `3 Zones`, `9 Accounts`), interactive 3-Zone Policy Inspector, Two-Stage Double-Entry Accounting & SPL Memo inspector, and filterable 9-account Master Chart of Accounts.
+- Verified `bun run typecheck`, clean `bun run build`, WCAG AA contrast (>= 4.94:1 across all hero/section pairings), zero inline styles, zero console/page errors, `prefers-reduced-motion: reduce`, and full multi-viewport click-through + visual screenshot inspection at `1440x960`, `768x1024`, and `390x844`.
+
+## [2026-11-29] Phase 8: Workspace UI Visual Unification with Landing Page
+
+- Status: COMPLETED
+- Antislop Mode: Mode 1 (DURING) reused for this session.
+- Unified all `--sg-*` tokens in `src/app/globals.css` with the landing page's warm cream (`#FBF6EF`), warm white (`#FFFDF9`), sand (`#F5EFE5`), ink (`#0D0D0C`), muted ink (`#504E4C`), control border (`#6E6B65`), dark editorial ink (`#171614`), `Inter Tight` typography, and zone-matched pastel status badges (WCAG AA verified >= 4.64:1 across all 19 pairings).
+- Overhauled `TopBar.tsx`, `WalletConnectButton.tsx`, `Workspace.tsx`, `AgentSimulator.tsx`, `FirewallFeed.tsx`, `GeneralLedgerTable.tsx`, `Modal.tsx`, `CoaModal.tsx`, and `TelegramConfigModal.tsx`: added the state-reactive grainy pastel command banner (apricot/lemon when active, rose lilac when frozen) with curved S-notch joining the cream treasury strip, `• SpendGuard` wordmark, dark-ink agent policy card & SPL Memo receipt modal, and landing-matched outlined/solid ink buttons.
+- Verified with isolated production build (`NEXT_DIST_DIR`), `bun run typecheck`, zero inline styles, zero em dashes, zero console/page errors, and full Playwright click-through + visual inspection across `1440x960`, `768x1024`, and `390x844` (Scenarios 1/2/4/5, Memo modal + Escape, Approve Once 6199, CoA add/delete 6160, Telegram & Faucet modals, CSV/QuickBooks/Xero exports, Freeze rose-banner state, and Unfreeze).
+
+
+## [2026-11-29] Surgical Update: OpenRouter AI Agent Chat Input
+
+- Status: COMPLETED
+- Added `POST /api/v1/agent/chat` (`src/app/api/v1/agent/chat/route.ts`) integrating OpenRouter Chat Completions (`OPENROUTER_API_KEY`, configurable `OPENROUTER_MODEL` defaulting to `openrouter/free`) with the `execute_usdc_transfer` tool declaration and direct execution through the existing SpendGuard deterministic firewall (`executeSpend`, Telegram alert, and Blink URL on `SOFT_BLOCK`).
+- Added a compact natural-language AI Agent prompt form (`#agent-prompt-input` + `Send to AI Agent` button) and 2-line result box (agent tool call + SpendGuard deterministic verdict) at the top of `src/components/AgentSimulator.tsx`, wired to `onRefresh` in `src/components/Workspace.tsx`.
+- Verified `bun run typecheck`, `bun run build`, and browser interaction on `/workspace`.

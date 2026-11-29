@@ -8,7 +8,12 @@ type WalletConnectButtonProps = {
 
 export function WalletConnectButton({ wallet, onClick, busy }: WalletConnectButtonProps) {
   return (
-    <button type="button" className="sg-btn-primary shrink-0" disabled={busy} onClick={onClick}>
+    <button
+      type="button"
+      className={wallet ? "sg-btn-primary shrink-0" : "sg-btn-outline shrink-0"}
+      disabled={busy}
+      onClick={onClick}
+    >
       {wallet ? "Disconnect wallet" : "Connect CFO wallet"}
     </button>
   );

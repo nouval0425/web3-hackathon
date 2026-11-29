@@ -255,10 +255,45 @@ export async function reconcile(voucher: Voucher, dispatch: Dispatch, walletSign
     const policy = await getPolicy(voucher.agent_id);
     if (!policy.is_frozen) {
       await submitPrepared(dispatch);
-      settled = await confirmedSpend(dispatch, signature);
+      for (let attempt = 0; attempt < 10 && !settled; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        settled = await confirmedSpend(dispatch, signature);
+      }
     }
   }
   return settled ? postSettledDoubleEntryJournal(dispatch, settled) : voucher;
+}
+
+export async function reconcilePendingDispatches(agentId: string) {
+  const sql = db();
+  const pending = await sql<Dispatch[]>`
+    select d.*
+    from public.spend_dispatches d
+    join public.transactions_ledger t on t.tx_id = d.tx_id
+    where t.agent_id = ${agentId}
+      and t.status in ('SIMULATING', 'SOFT_BLOCK')
+      and d.mode = 'SERVER'
+      and d.expected_signature is not null
+    order by t.created_at asc
+    limit 10
+  `;
+  for (const dispatch of pending) {
+    if (!dispatch.expected_signature) continue;
+    const settled = await confirmedSpend(dispatch, dispatch.expected_signature).catch(() => null);
+    if (settled) {
+      await postSettledDoubleEntryJournal(dispatch, settled).catch(() => undefined);
+    }
+  }
+  await sql`
+    update public.transactions_ledger t
+    set status = 'REJECTED',
+        block_reason_code = coalesce(block_reason_code, 'SIMULATION_FAILED'),
+        resolved_at = now()
+    where t.agent_id = ${agentId}
+      and t.status = 'SIMULATING'
+      and t.created_at < now() - interval '2 minutes'
+      and not exists (select 1 from public.spend_dispatches d where d.tx_id = t.tx_id)
+  `;
 }
 
 async function classify(voucher: Voucher, evaluation: Inspection) {
@@ -289,7 +324,19 @@ export async function executeSpend(intent: Intent, id: string): Promise<Projecti
   if (voucher.status !== "SIMULATING") return publicVoucher(voucher);
   const existing = await getDispatch(id);
   if (existing) return publicVoucher(await reconcile(voucher, existing));
-  const evaluation = await inspect(voucher, voucher.debit_gl_code, "SERVER", false);
+  let evaluation: Inspection;
+  try {
+    evaluation = await inspect(voucher, voucher.debit_gl_code, "SERVER", false);
+  } catch (err) {
+    await db()`
+      update public.transactions_ledger
+      set status = 'REJECTED',
+          block_reason_code = 'SIMULATION_FAILED',
+          resolved_at = now()
+      where tx_id = ${voucher.tx_id} and status = 'SIMULATING'
+    `.catch(() => undefined);
+    throw err;
+  }
   if (evaluation.status === "READY") {
     const dispatch = await persistDispatch(voucher, evaluation, {
       decision: "AUTO", actor: voucher.agent_id, gl_code: voucher.debit_gl_code,

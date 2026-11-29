@@ -39,16 +39,16 @@ export function Modal({ title, close, children }: ModalProps) {
         event.preventDefault();
         close();
       }}
-      className="fixed inset-0 m-auto max-h-[85dvh] w-[min(740px,calc(100%-24px))] overflow-y-auto rounded-md border border-sg-control bg-sg-surface p-5 text-sg-primary sm:p-6"
+      className="fixed inset-0 m-auto max-h-[86dvh] w-[min(760px,calc(100%-24px))] overflow-y-auto rounded-2xl border-[1.4px] border-sg-control bg-sg-canvas p-5 text-sg-primary shadow-2xl sm:p-7"
     >
-      <header className="mb-5 flex items-center justify-between gap-3 border-b border-sg-divider pb-3">
+      <header className="mb-5 flex items-center justify-between gap-3 border-b border-sg-divider pb-3.5">
         <h2
           id={titleId}
-          className="font-serif text-2xl font-normal leading-tight tracking-[-0.03em] text-sg-primary"
+          className="font-tight text-2xl font-medium leading-tight tracking-[-0.028em] text-sg-primary sm:text-[28px]"
         >
           {title}
         </h2>
-        <button type="button" onClick={close} className="sg-btn min-w-[44px]">
+        <button type="button" onClick={close} className="sg-btn-outline min-w-[44px]">
           Close
         </button>
       </header>

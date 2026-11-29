@@ -11,7 +11,7 @@ export const actionHeaders = {
   "Cache-Control": "no-store",
 };
 
-export function actionUrl(id: string, route: "approve" | "confirm" = "approve") {
+export function actionUrl(id: string, route: "approve" | "confirm" | "unfreeze" = "approve") {
   const url = new URL(`/api/actions/${route}/${id}`, configured("APP_URL"));
   url.searchParams.set("voucher", voucherToken(id));
   return url;
@@ -20,6 +20,12 @@ export function actionUrl(id: string, route: "approve" | "confirm" = "approve") 
 export function blinkUrl(id: string) {
   const url = new URL("https://dial.to/");
   url.searchParams.set("action", `solana-action:${actionUrl(id).href}`);
+  return url.href;
+}
+
+export function unfreezeBlinkUrl(agentId: string) {
+  const url = new URL("https://dial.to/");
+  url.searchParams.set("action", `solana-action:${actionUrl(agentId, "unfreeze").href}`);
   return url.href;
 }
 

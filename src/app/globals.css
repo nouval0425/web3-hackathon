@@ -3,31 +3,31 @@
 @tailwind utilities;
 
 :root {
-  --sg-bg-canvas: #fcfcfa;
-  --sg-bg-surface: #ffffff;
-  --sg-bg-elevated: #f4f3f3;
-  --sg-bg-hover: #eaeaea;
-  --sg-bg-active: #e0e3de;
-  --sg-text-primary: #191919;
-  --sg-text-secondary: #525754;
-  --sg-border-divider: #d6d9d5;
-  --sg-border-control: #6e7570;
-  --sg-forest-surface: #1e2c24;
-  --sg-forest-muted: #d6e2d9;
-  --sg-accent-primary: #244c38;
-  --sg-accent-hover: #1b3b2b;
-  --sg-accent-soft: #e6efe8;
-  --sg-accent-ink: #1d422e;
-  --sg-focus-light: #244c38;
-  --sg-focus-dark: #9cd3b0;
-  --sg-status-approved: #065f46;
-  --sg-status-approved-bg: #ecfdf5;
-  --sg-status-softblock: #92400e;
-  --sg-status-softblock-bg: #fffbeb;
-  --sg-status-hardblock: #991b1b;
-  --sg-status-hardblock-bg: #fef2f2;
-  --sg-notice-text: #1e432f;
-  --sg-notice-bg: #edf3ee;
+  --sg-bg-canvas: #fbf6ef;
+  --sg-bg-surface: #fffdf9;
+  --sg-bg-elevated: #f5efe5;
+  --sg-bg-hover: #ede4d6;
+  --sg-bg-active: #e3d7c5;
+  --sg-text-primary: #0d0d0c;
+  --sg-text-secondary: #504e4c;
+  --sg-border-divider: #d9d3c9;
+  --sg-border-control: #6e6b65;
+  --sg-forest-surface: #171614;
+  --sg-forest-muted: #d8d1c7;
+  --sg-accent-primary: #0d0d0c;
+  --sg-accent-hover: #292825;
+  --sg-accent-soft: #f3e7d8;
+  --sg-accent-ink: #0d0d0c;
+  --sg-focus-light: #0d0d0c;
+  --sg-focus-dark: #fbf6ef;
+  --sg-status-approved: #164e33;
+  --sg-status-approved-bg: #e6efe2;
+  --sg-status-softblock: #7c3a0c;
+  --sg-status-softblock-bg: #faebdd;
+  --sg-status-hardblock: #881337;
+  --sg-status-hardblock-bg: #f5e4ec;
+  --sg-notice-text: #164e33;
+  --sg-notice-bg: #edf3ea;
 }
 
 @layer base {
@@ -40,7 +40,7 @@
     margin: 0;
     background-color: var(--sg-bg-canvas);
     color: var(--sg-text-primary);
-    font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-family: var(--font-inter-tight), Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
     font-size: 15px;
     line-height: 1.5;
   }
@@ -74,7 +74,7 @@
   }
 
   dialog::backdrop {
-    background: rgb(25 25 25 / 50%);
+    background: rgb(13 13 12 / 48%);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -91,23 +91,65 @@
 
 @layer components {
   .sg-btn {
-    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded border border-sg-control bg-sg-surface px-3.5 py-2 text-[13px] font-medium leading-tight text-sg-primary transition-colors duration-150 hover:bg-sg-hover active:bg-sg-active disabled:opacity-50;
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border-[1.4px] border-sg-control bg-sg-surface px-4 py-2 text-[14px] font-medium leading-tight text-sg-primary transition-colors duration-150 hover:border-sg-primary hover:bg-sg-hover active:bg-sg-active disabled:opacity-50;
+  }
+
+  .sg-btn-outline {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border-[1.4px] border-sg-primary bg-transparent px-4 py-2 text-[14px] font-medium leading-tight text-sg-primary transition-colors duration-150 hover:bg-sg-primary hover:text-sg-canvas active:bg-sg-accent-hover active:text-sg-canvas disabled:opacity-50;
   }
 
   .sg-btn-primary {
-    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded border border-sg-primary bg-sg-primary px-4 py-2 text-[13px] font-medium leading-tight text-white transition-colors duration-150 hover:bg-sg-accent active:bg-sg-accent-hover disabled:opacity-50;
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border-[1.4px] border-sg-primary bg-sg-primary px-4 py-2 text-[14px] font-medium leading-tight text-sg-canvas transition-colors duration-150 hover:bg-sg-accent-hover active:opacity-90 disabled:opacity-50;
   }
 
   .sg-btn-danger {
-    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded border border-sg-hardblock bg-sg-hardblock-bg px-3.5 py-2 text-[13px] font-medium leading-tight text-sg-hardblock transition-colors duration-150 hover:bg-red-100 active:bg-red-200 disabled:opacity-50;
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border-[1.4px] border-sg-hardblock bg-sg-hardblock-bg px-4 py-2 text-[14px] font-medium leading-tight text-sg-hardblock transition-colors duration-150 hover:bg-sg-hardblock hover:text-sg-canvas active:opacity-90 disabled:opacity-50;
   }
 
   .sg-input {
-    @apply min-h-[44px] w-full rounded-[3px] border border-sg-control bg-sg-surface px-3 py-2 text-sm text-sg-primary placeholder:text-sg-secondary disabled:bg-sg-elevated disabled:opacity-70;
+    @apply min-h-[44px] w-full rounded-lg border-[1.4px] border-sg-control bg-sg-surface px-3.5 py-2 text-sm text-sg-primary placeholder:text-sg-secondary disabled:bg-sg-elevated disabled:opacity-70;
   }
 
-  .sg-brandmark {
-    clip-path: polygon(0 0, 100% 0, 100% 72%, 50% 100%, 0 72%);
+  .sg-ws-topbar {
+    position: relative;
+    overflow: hidden;
+    background-color: #f6ead9;
+  }
+
+  .sg-ws-topbar-frozen {
+    background-color: #f0e4e6;
+  }
+
+  .sg-ws-banner {
+    position: relative;
+    overflow: hidden;
+    background-image:
+      radial-gradient(62% 85% at 88% 76%, rgb(249 150 84 / 0.62) 0%, rgb(249 150 84 / 0.22) 50%, transparent 78%),
+      radial-gradient(50% 72% at 24% 108%, rgb(246 222 104 / 0.52) 0%, rgb(246 222 104 / 0.16) 52%, transparent 78%),
+      linear-gradient(180deg, #f6ead9 0%, #f5dcbe 100%);
+  }
+
+  .sg-ws-banner-frozen {
+    background-image:
+      radial-gradient(62% 85% at 88% 76%, rgb(222 150 200 / 0.72) 0%, rgb(222 150 200 / 0.26) 50%, transparent 78%),
+      radial-gradient(50% 72% at 24% 108%, rgb(222 150 200 / 0.44) 0%, rgb(222 150 200 / 0.14) 52%, transparent 78%),
+      linear-gradient(180deg, #f0e4e6 0%, #ecd6e2 100%);
+  }
+
+  .sg-ws-notch {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 32px;
+    z-index: 6;
+    pointer-events: none;
+  }
+
+  @media (min-width: 761px) {
+    .sg-ws-notch {
+      height: 44px;
+    }
   }
 
   .sg-ledger-icon {

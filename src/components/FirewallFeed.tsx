@@ -1,59 +1,55 @@
 "use client";
 
 import { useState } from "react";
-import { amountText, normalizeGlCodes, type Decision, type Snapshot, type Voucher } from "@/lib/workspace";
+import { amountText, type Snapshot, type Voucher } from "@/lib/workspace";
 
 type FirewallFeedProps = {
   s: Snapshot;
   now: number;
-  busy: boolean;
   loading: boolean;
   error: string;
   retry: () => void;
-  decide: (id: string, decision: Decision, glCode?: string) => void;
 };
 
 function statusStyles(status: Voucher["status"], expired: boolean) {
   if (expired || status === "EXPIRED") {
     return {
       label: "EXPIRED",
-      classes: "border-sg-control bg-sg-elevated text-sg-secondary",
+      classes: "border-sg-control/40 bg-sg-elevated text-sg-secondary",
     };
   }
   switch (status) {
     case "APPROVED":
       return {
         label: "APPROVED",
-        classes: "border-sg-approved bg-sg-approved-bg text-sg-approved",
+        classes: "border-sg-approved/40 bg-sg-approved-bg text-sg-approved",
       };
     case "SOFT_BLOCK":
       return {
         label: "SOFT BLOCK",
-        classes: "border-sg-softblock bg-sg-softblock-bg text-sg-softblock",
+        classes: "border-sg-softblock/40 bg-sg-softblock-bg text-sg-softblock",
       };
     case "HARD_BLOCK":
       return {
         label: "HARD BLOCK",
-        classes: "border-sg-hardblock bg-sg-hardblock-bg text-sg-hardblock",
+        classes: "border-sg-hardblock/40 bg-sg-hardblock-bg text-sg-hardblock",
       };
     case "REJECTED":
       return {
         label: "REJECTED",
-        classes: "border-sg-control bg-sg-elevated text-sg-primary",
+        classes: "border-sg-control/40 bg-sg-elevated text-sg-primary",
       };
     default:
       return {
-        label: "SIMULATING",
-        classes: "border-sg-control bg-sg-elevated text-sg-primary",
+        label: "CONFIRMING",
+        classes: "border-sg-control/40 bg-sg-elevated text-sg-primary",
       };
   }
 }
 
-export function FirewallFeed({ s, now, busy, loading, error, retry, decide }: FirewallFeedProps) {
+export function FirewallFeed({ s, now, loading, error, retry }: FirewallFeedProps) {
   const [tab, setTab] = useState<"queue" | "log">("queue");
-  const [codes, setCodes] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState("");
-  const allowedGlCodes = normalizeGlCodes(s.policy.allowed_gl_codes);
 
   const pending = s.txs.filter(
     (voucher) => voucher.status === "SOFT_BLOCK" && voucher.expires_at !== null && Date.parse(voucher.expires_at) > now,
@@ -72,16 +68,21 @@ export function FirewallFeed({ s, now, busy, loading, error, retry, decide }: Fi
   return (
     <section
       aria-labelledby="firewall-feed-heading"
-      className="flex h-full min-w-0 flex-col overflow-hidden rounded-md border border-sg-divider bg-sg-surface"
+      className="flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-sg-control/60 bg-sg-surface"
     >
-      <header className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-6 sm:py-5">
-        <h2
-          id="firewall-feed-heading"
-          className="font-serif text-2xl font-normal leading-tight tracking-[-0.03em] text-sg-primary sm:text-[30px]"
-        >
-          Firewall feed
-        </h2>
-        <span className="text-xs font-medium tabular-nums text-sg-secondary">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-sg-divider bg-sg-elevated px-5 py-4 sm:px-6 sm:py-5">
+        <div>
+          <h2
+            id="firewall-feed-heading"
+            className="font-tight text-2xl font-medium leading-tight tracking-[-0.025em] text-sg-primary sm:text-[28px]"
+          >
+            Firewall feed
+          </h2>
+          <p className="mt-0.5 text-xs text-sg-secondary">
+            Live LiteSVM pre-execution queue and CFO approval vouchers
+          </p>
+        </div>
+        <span className="rounded-md border border-sg-divider bg-sg-surface px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-sg-primary">
           {s.txs.length} {s.txs.length === 1 ? "request" : "requests"}
         </span>
       </header>
@@ -89,20 +90,24 @@ export function FirewallFeed({ s, now, busy, loading, error, retry, decide }: Fi
       <div
         role="group"
         aria-label="Firewall feed view"
-        className="flex flex-wrap items-center gap-2 border-b border-sg-divider px-5 sm:px-6"
+        className="flex flex-wrap items-center gap-2 border-b border-sg-divider bg-sg-canvas px-5 py-2.5 sm:px-6"
       >
         <button
           type="button"
           aria-pressed={tab === "queue"}
           onClick={() => setTab("queue")}
-          className={`inline-flex min-h-[44px] items-center gap-2 border-b-2 px-3 py-2 text-[13px] font-medium transition-colors duration-150 ${
+          className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg border-[1.4px] px-3.5 py-2 text-[13px] font-medium transition-colors duration-100 ${
             tab === "queue"
-              ? "border-sg-primary text-sg-primary"
-              : "border-transparent text-sg-secondary hover:bg-sg-hover hover:text-sg-primary"
+              ? "border-sg-primary bg-sg-primary text-sg-canvas"
+              : "border-sg-control bg-sg-surface text-sg-primary hover:bg-sg-elevated"
           }`}
         >
           <span>Approval queue</span>
-          <span className="rounded bg-sg-elevated px-1.5 py-0.5 font-mono text-xs tabular-nums text-sg-primary">
+          <span
+            className={`rounded px-1.5 py-0.5 font-mono text-xs tabular-nums ${
+              tab === "queue" ? "bg-sg-canvas/20 text-sg-canvas" : "bg-sg-elevated text-sg-primary"
+            }`}
+          >
             {pending.length}
           </span>
         </button>
@@ -111,10 +116,10 @@ export function FirewallFeed({ s, now, busy, loading, error, retry, decide }: Fi
           type="button"
           aria-pressed={tab === "log"}
           onClick={() => setTab("log")}
-          className={`inline-flex min-h-[44px] items-center border-b-2 px-3 py-2 text-[13px] font-medium transition-colors duration-150 ${
+          className={`inline-flex min-h-[44px] items-center rounded-lg border-[1.4px] px-3.5 py-2 text-[13px] font-medium transition-colors duration-100 ${
             tab === "log"
-              ? "border-sg-primary text-sg-primary"
-              : "border-transparent text-sg-secondary hover:bg-sg-hover hover:text-sg-primary"
+              ? "border-sg-primary bg-sg-primary text-sg-canvas"
+              : "border-sg-control bg-sg-surface text-sg-primary hover:bg-sg-elevated"
           }`}
         >
           Inspection log
@@ -127,7 +132,7 @@ export function FirewallFeed({ s, now, busy, loading, error, retry, decide }: Fi
           <p className="mt-1 text-xs text-sg-secondary">Syncing agent policy and pre-approval queue.</p>
         </div>
       ) : error ? (
-        <div role="alert" className="m-5 rounded border border-sg-hardblock bg-sg-hardblock-bg p-4 text-sm text-sg-hardblock">
+        <div role="alert" className="m-5 rounded-xl border border-sg-hardblock bg-sg-hardblock-bg p-4 text-sm text-sg-hardblock">
           <p className="font-semibold">Unable to load firewall feed</p>
           <p className="mt-1">{error}</p>
           <button type="button" onClick={retry} className="sg-btn mt-3">
@@ -135,53 +140,55 @@ export function FirewallFeed({ s, now, busy, loading, error, retry, decide }: Fi
           </button>
         </div>
       ) : rows.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
+        <div className="flex flex-1 flex-col items-center justify-center px-6 py-14 text-center">
           <div
-            className="sg-ledger-icon mb-4 flex h-[42px] w-[34px] flex-col justify-center gap-1 rounded-[2px] border border-sg-control bg-sg-elevated px-1.5"
+            className="sg-ledger-icon mb-4 flex h-[44px] w-[36px] flex-col justify-center gap-1 rounded-[4px] border border-sg-control bg-sg-elevated px-1.5"
             aria-hidden="true"
           >
-            <span className="block h-[1px] bg-sg-control" />
-            <span className="block h-[1px] bg-sg-control" />
-            <span className="block h-[1px] bg-sg-control" />
+            <span className="block h-[1.5px] bg-sg-control" />
+            <span className="block h-[1.5px] bg-sg-control" />
+            <span className="block h-[1.5px] bg-sg-control" />
           </div>
-          <h3 className="font-serif text-xl font-normal tracking-[-0.02em] text-sg-primary">
+          <h3 className="font-tight text-xl font-medium tracking-[-0.02em] text-sg-primary">
             {tab === "queue" ? "No vouchers to review" : "No inspections yet"}
           </h3>
-          <p className="mt-1.5 max-w-[36ch] text-sm text-sg-secondary">
+          <p className="mt-1.5 max-w-[38ch] text-sm text-sg-secondary">
             {tab === "queue"
-              ? "Run the Inference, Restricted GL, or Unknown vendor scenario to send a payment to the 2010 clearing queue."
-              : "Run a payment from the Agent simulator to inspect its firewall evaluation and simulation metrics."}
+              ? "Soft-blocked AI agent transfers appear here in the 2010 clearing queue and are routed to Telegram for CFO approval."
+              : "Send a payment instruction to the AI agent console to view live pre-execution firewall evaluations."}
           </p>
         </div>
       ) : (
-        <ul className="max-h-[480px] divide-y divide-sg-divider overflow-y-auto">
+        <ul className="max-h-[500px] divide-y divide-sg-divider overflow-y-auto p-0 m-0 list-none">
           {rows.map((voucher) => {
             const remaining = voucher.expires_at
               ? Math.min(600, Math.max(0, Math.ceil((Date.parse(voucher.expires_at) - now) / 1000)))
               : 0;
             const elapsed = voucher.status === "SOFT_BLOCK" && remaining === 0;
             const badge = statusStyles(voucher.status, elapsed);
-            const selectedWhitelistGl = codes[voucher.tx_id] ?? allowedGlCodes[0] ?? "6110";
             const reasonText = (voucher.block_reason_code ?? voucher.status)
               .replaceAll("_", " ")
               .toLowerCase();
 
             return (
-              <li key={voucher.tx_id} className="space-y-2.5 px-5 py-4 sm:px-6">
+              <li
+                key={voucher.tx_id}
+                className={`space-y-3 px-5 py-4 sm:px-6 ${tab === "queue" ? "bg-sg-elevated/45" : ""}`}
+              >
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <strong className="text-sm font-semibold text-sg-primary">{voucher.vendor_name}</strong>
-                    <span className={`inline-flex rounded border px-2 py-0.5 font-mono text-[11px] font-medium ${badge.classes}`}>
+                    <strong className="text-[15px] font-medium text-sg-primary">{voucher.vendor_name}</strong>
+                    <span className={`inline-flex rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium ${badge.classes}`}>
                       {badge.label}
                     </span>
                   </div>
-                  <strong className="font-mono text-sm font-semibold tabular-nums text-sg-primary">
+                  <strong className="font-mono text-[15px] font-medium tabular-nums text-sg-primary">
                     {amountText(voucher.amount_usdc)} USDC
                   </strong>
                 </div>
 
-                <p className="text-xs text-sg-secondary">
-                  <span className="capitalize font-medium text-sg-primary">{reasonText}</span>
+                <p className="m-0 text-xs text-sg-secondary">
+                  <span className="font-medium capitalize text-sg-primary">{reasonText}</span>
                   {" · "}
                   <span className="font-mono tabular-nums">GL {voucher.debit_gl_code}</span>
                   {" · "}
@@ -202,103 +209,22 @@ export function FirewallFeed({ s, now, busy, loading, error, retry, decide }: Fi
                       <span>Velocity {voucher.velocity_count_60s}/5</span>
                     </div>
 
-                    <div className="flex flex-wrap items-end gap-2 pt-1">
-                      {voucher.block_reason_code === "UNWHITELISTED_VENDOR" ? (
-                        <>
-                          <button
-                            type="button"
-                            className="sg-btn-primary"
-                            disabled={busy}
-                            onClick={() => decide(voucher.tx_id, "APPROVE_ONCE")}
-                          >
-                            Approve once (6199)
-                          </button>
-
-                          <div className="min-w-[140px]">
-                            <label
-                              htmlFor={`whitelist-${voucher.tx_id}`}
-                              className="mb-1 block text-xs font-semibold text-sg-primary"
-                            >
-                              Whitelist account
-                            </label>
-                            <select
-                              id={`whitelist-${voucher.tx_id}`}
-                              value={selectedWhitelistGl}
-                              onChange={(event) =>
-                                setCodes((current) => ({ ...current, [voucher.tx_id]: event.target.value }))
-                              }
-                              className="sg-input font-mono tabular-nums"
-                            >
-                              {allowedGlCodes.map((code) => (
-                                <option key={code} value={code}>
-                                  {code}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <button
-                            type="button"
-                            className="sg-btn"
-                            disabled={busy}
-                            onClick={() => decide(voucher.tx_id, "APPROVE_AND_WHITELIST", selectedWhitelistGl)}
-                          >
-                            Approve &amp; whitelist
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          className="sg-btn-primary"
-                          disabled={busy}
-                          onClick={() => decide(voucher.tx_id, "APPROVE")}
-                        >
-                          Approve voucher
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        className="sg-btn"
-                        disabled={busy}
-                        onClick={() => decide(voucher.tx_id, "REJECT")}
-                      >
-                        Reject
-                      </button>
-
-                      <button
-                        type="button"
-                        className="sg-btn-danger"
-                        disabled={busy}
-                        onClick={() => decide(voucher.tx_id, "REJECT_AND_FREEZE")}
-                      >
-                        Reject &amp; freeze
-                      </button>
-
-                      {voucher.blink && (
-                        <a
-                          href={voucher.blink}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="sg-btn no-underline"
-                        >
-                          Open Blink
-                        </a>
-                      )}
-                    </div>
+                    <p className="m-0 text-xs font-medium text-sg-secondary">
+                      Awaiting CFO approval or rejection via Telegram.
+                    </p>
                   </>
                 ) : (
-                  <details className="rounded border border-sg-divider bg-sg-canvas px-3 py-0.5">
+                  <details className="rounded-xl border border-sg-divider bg-sg-canvas px-3.5 py-0.5">
                     <summary className="flex min-h-[44px] items-center text-xs font-medium text-sg-secondary hover:text-sg-primary">
                       {elapsed ? "Approval window elapsed" : voucher.status.replaceAll("_", " ")} · Inspection details
                     </summary>
                     <div className="space-y-2 pb-3 pt-1 text-xs text-sg-secondary">
-                      <p className="tabular-nums">
+                      <p className="m-0 tabular-nums">
                         Balance difference {amountText(voucher.simulated_balance_diff_usdc)} USDC · Velocity{" "}
                         {voucher.velocity_count_60s}/5
                       </p>
                       <div className="flex flex-wrap items-center gap-2">
-                        <code className="break-all rounded bg-sg-elevated px-2 py-1 font-mono text-[11px] text-sg-primary">
+                        <code className="break-all rounded-md bg-sg-forest px-2.5 py-1.5 font-mono text-[11px] text-[#A7DFB0]">
                           {voucher.memo_hash}
                         </code>
                         <button

@@ -1,5 +1,13 @@
-import { Workspace } from "@/components/Workspace";
-export const dynamic = "force-dynamic";
-export default function Page() {
-  return <Workspace live={Boolean(process.env.DATABASE_URL)} />;
+import { LandingArchitecture, LandingFooter } from "@/components/LandingArchitecture";
+import { LandingHero } from "@/components/LandingHero";
+
+export default function LandingPage() {
+  return (
+    <div className="sg-landing">
+      <LandingHero>
+        <LandingArchitecture />
+      </LandingHero>
+      <LandingFooter />
+    </div>
+  );
 }

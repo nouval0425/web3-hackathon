@@ -1,18 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PhantomWalletAdapter } from "@solana/wallet-adapter-phantom";
 import { formatLedgerCsv, type ExportFormat } from "@/lib/ledger-csv";
 import { getSupabaseClient } from "@/lib/supabase";
 import {
   amountText,
-  decideSandbox,
   initialState,
   refreshSandbox,
-  simulate,
   type Account,
-  type Decision,
-  type Intent,
   type Snapshot,
 } from "@/lib/workspace";
 import { AgentSimulator } from "./AgentSimulator";
@@ -207,16 +204,18 @@ export function Workspace({ live }: { live: boolean }) {
       adapter.current = provider;
       await provider.connect();
       if (!provider.publicKey) throw Error("Unlock Phantom and connect your CFO wallet.");
-      const injected = (
-        window as unknown as {
-          phantom?: { solana?: { signIn?: (input: unknown) => Promise<unknown> } };
-          solana?: { signIn?: (input: unknown) => Promise<unknown> };
-        }
-      ).phantom?.solana ?? (
-        window as unknown as {
-          solana?: { signIn?: (input: unknown) => Promise<unknown> };
-        }
-      ).solana;
+      const injected =
+        (
+          window as unknown as {
+            phantom?: { solana?: { signIn?: (input: unknown) => Promise<unknown> } };
+            solana?: { signIn?: (input: unknown) => Promise<unknown> };
+          }
+        ).phantom?.solana ??
+        (
+          window as unknown as {
+            solana?: { signIn?: (input: unknown) => Promise<unknown> };
+          }
+        ).solana;
       const { error } = await client.auth.signInWithWeb3({
         chain: "solana",
         statement: "Sign in to review SpendGuard treasury payments.",
@@ -235,52 +234,6 @@ export function Workspace({ live }: { live: boolean }) {
 
   const loadingLive = live && Boolean(wallet) && !connected && !loadError;
   const disabled = busy || (live && !connected);
-
-  function submit(intent: Intent, burst: boolean) {
-    void run(async () => {
-      if (!intent.vendor_address) {
-        throw Error("Enter the provisioned vendor token account in Payment details.");
-      }
-      const copy = structuredClone(s);
-      const count = burst ? 6 : 1;
-      for (let n = 0; n < count; n++) {
-        if (live) {
-          const response = await fetchResult(
-            "execute",
-            { ...intent, agent_id: s.policy.agent_id, token_symbol: "USDC" },
-            { "idempotency-key": crypto.randomUUID() },
-          );
-          notify();
-          if (response.status === "SIMULATING") {
-            await api(`decision?tx_id=${encodeURIComponent(response.tx_id)}`);
-            notify();
-          }
-          if (response.status === "HARD_BLOCK") {
-            return "Payment blocked. Check the inspection log.";
-          }
-        } else {
-          await simulate(copy, intent);
-          if (copy.policy.is_frozen) break;
-        }
-      }
-      if (!live) set(copy);
-      return burst ? "Burst inspected. Review the firewall feed." : "Payment inspected.";
-    });
-  }
-
-  function decide(id: string, decision: Decision, code?: string) {
-    void run(async () => {
-      if (live) {
-        await fetchResult("decision", { tx_id: id, decision, override_gl_code: code });
-        notify();
-      } else {
-        const copy = structuredClone(s);
-        decideSandbox(copy, id, decision, code);
-        set(copy);
-      }
-      return "Voucher decision recorded.";
-    });
-  }
 
   function saveAccount(account: Account) {
     return run(async () => {
@@ -411,37 +364,126 @@ export function Workspace({ live }: { live: boolean }) {
   const errorText = loadError || (feedback.isError ? feedback.text : "");
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <TopBar live={live} wallet={wallet} connect={connect} busy={busy} />
+    <div className="flex min-h-screen flex-col bg-sg-canvas text-sg-primary">
+      <TopBar live={live} frozen={s.policy.is_frozen} wallet={wallet} connect={connect} busy={busy} />
 
-      <main
-        id="main"
-        className="mx-auto w-[min(1240px,calc(100%-24px))] flex-1 pt-6 sm:w-[min(1240px,calc(100%-48px))] sm:pt-10 lg:w-[min(1240px,calc(100%-80px))]"
-      >
-        <section aria-labelledby="workspace-title">
-          <h1
-            id="workspace-title"
-            className="font-serif text-[clamp(36px,5vw,68px)] font-normal leading-[1.06] tracking-[-0.045em] text-sg-primary"
-          >
-            Treasury workspace
-          </h1>
-          <p className="mt-2.5 max-w-[60ch] text-[15px] text-sg-secondary sm:text-base">
-            {live
-              ? "Review agent payments, vouchers, and settled double-entry journals on Solana Devnet."
-              : "Simulate agent payments, CFO voucher approvals, and balanced journals with local test balances."}
-          </p>
+      <main id="main" aria-labelledby="workspace-title" className="flex-1">
+        <section className={`sg-ws-banner ${s.policy.is_frozen ? "sg-ws-banner-frozen" : ""}`}>
+          <div className="sg-hero-grain" aria-hidden="true" />
 
-          <div className="mt-6 grid grid-cols-1 divide-y divide-sg-divider border-y border-sg-divider bg-sg-surface sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-            {metricCells.map((cell) => (
-              <div key={cell.code} className="px-4 py-4 sm:px-6 sm:py-5">
-                <div className="flex items-center gap-2 text-[13px] text-sg-secondary">
-                  <span>{cell.label}</span>
-                  <span className="rounded bg-sg-elevated px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-sg-primary">
-                    {cell.code}
+          <div className="relative z-10 mx-auto w-[min(1240px,calc(100%-32px))] pb-14 pt-8 sm:w-[min(1240px,calc(100%-56px))] sm:pb-16 sm:pt-11 lg:w-[min(1240px,calc(100%-80px))]">
+            <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+              <div>
+                <div className="flex flex-wrap items-center gap-2.5 text-[13px] font-medium">
+                  <span
+                    className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1 ${
+                      live && !connected
+                        ? "border-sg-control bg-sg-canvas/85 text-sg-secondary"
+                        : s.policy.is_frozen
+                          ? "border-sg-hardblock bg-sg-hardblock-bg text-sg-hardblock"
+                          : "border-sg-approved bg-sg-approved-bg text-sg-approved"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`h-2 w-2 rounded-full ${
+                        live && !connected
+                          ? "bg-sg-control"
+                          : s.policy.is_frozen
+                            ? "bg-sg-hardblock"
+                            : "bg-sg-approved"
+                      }`}
+                    />
+                    {live && !connected
+                      ? "Awaiting CFO access"
+                      : s.policy.is_frozen
+                        ? "Agent frozen"
+                        : "Agent active"}
+                  </span>
+                  <span className="font-mono text-xs text-sg-primary/80">
+                    {s.policy.agent_id} · {s.policy.cost_center}
                   </span>
                 </div>
-                <div className="mt-1 flex items-baseline gap-1.5">
-                  <strong className="font-serif text-[clamp(28px,3.2vw,44px)] font-normal leading-tight tracking-[-0.04em] tabular-nums text-sg-primary">
+
+                <h1
+                  id="workspace-title"
+                  className="mt-4 font-tight text-[clamp(40px,5.4vw,72px)] font-medium leading-[0.94] tracking-[-0.032em] text-sg-primary"
+                >
+                  Treasury workspace
+                </h1>
+                <p className="mt-3 max-w-[58ch] text-[15px] leading-relaxed text-sg-primary/80 sm:text-[17px]">
+                  {live
+                    ? "Issue live instructions to the AI treasury agent, approve soft-blocked vouchers in Telegram, and audit settled double-entry journals on Solana Devnet."
+                    : "Configure DATABASE_URL in .env to connect your Solana Devnet treasury, AI agent, and live Supabase ledger."}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {live && connected && s.usdc === null && (
+                  <button
+                    type="button"
+                    className="sg-btn-primary"
+                    disabled={disabled}
+                    onClick={provisionVault}
+                  >
+                    Initialize Devnet vault
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="sg-btn-outline"
+                  disabled={disabled}
+                  onClick={() => {
+                    report("");
+                    open("coa");
+                  }}
+                >
+                  Chart of accounts
+                </button>
+                <button type="button" className="sg-btn-outline" disabled={disabled} onClick={() => open("telegram")}>
+                  Telegram
+                </button>
+                <button
+                  type="button"
+                  className={s.policy.is_frozen ? "sg-btn-primary" : "sg-btn-danger"}
+                  disabled={disabled}
+                  onClick={() => {
+                    report("");
+                    open("freeze");
+                  }}
+                >
+                  {s.policy.is_frozen ? "Unfreeze agent" : "Freeze agent"}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="sg-ws-notch" aria-hidden="true">
+            <svg className="block h-full w-full" viewBox="0 0 1440 62" preserveAspectRatio="none">
+              <path
+                d="M0 62 H1062 C1092 62 1098 54 1116 34 C1138 9 1146 1 1178 1 H1440 V62 Z"
+                fill="#FBF6EF"
+              />
+            </svg>
+          </div>
+        </section>
+
+        <div className="mx-auto w-[min(1240px,calc(100%-32px))] pb-12 pt-5 sm:w-[min(1240px,calc(100%-56px))] sm:pt-7 lg:w-[min(1240px,calc(100%-80px))]">
+        <section aria-label="Treasury balances and commitments">
+          <div className="grid grid-cols-1 gap-4 border-b border-sg-divider pb-7 sm:grid-cols-3 sm:gap-6">
+            {metricCells.map((cell) => (
+              <div
+                key={cell.code}
+                className="rounded-xl border border-sg-divider bg-sg-surface px-5 py-4 sm:px-6 sm:py-5"
+              >
+                <div className="flex items-start justify-between gap-2 text-[13px] text-sg-secondary">
+                  <span>{cell.label}</span>
+                  <span className="shrink-0 whitespace-nowrap rounded bg-sg-elevated px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-sg-primary">
+                    GL {cell.code}
+                  </span>
+                </div>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <strong className="font-tight text-[clamp(30px,3.2vw,44px)] font-medium leading-none tracking-[-0.03em] tabular-nums text-sg-primary">
                     {cell.value}
                   </strong>
                   <span className="text-xs font-medium text-sg-secondary">{cell.unit}</span>
@@ -451,84 +493,10 @@ export function Workspace({ live }: { live: boolean }) {
           </div>
         </section>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 py-4">
-          <div className="flex flex-wrap items-center gap-2 text-[13px] font-semibold">
-            <span
-              className={`inline-flex items-center gap-2 rounded border px-2.5 py-1 ${
-                live && !connected
-                  ? "border-sg-control bg-sg-elevated text-sg-secondary"
-                  : s.policy.is_frozen
-                    ? "border-sg-hardblock bg-sg-hardblock-bg text-sg-hardblock"
-                    : "border-sg-approved bg-sg-approved-bg text-sg-approved"
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className={`h-2 w-2 rounded-full ${
-                  live && !connected
-                    ? "bg-sg-control"
-                    : s.policy.is_frozen
-                      ? "bg-sg-hardblock"
-                      : "bg-sg-approved"
-                }`}
-              />
-              {live && !connected
-                ? "Awaiting CFO access"
-                : s.policy.is_frozen
-                  ? "Agent frozen"
-                  : "Agent active"}
-            </span>
-            <span className="text-xs font-normal text-sg-secondary">
-              {s.policy.agent_id} · {s.policy.cost_center}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {live && connected && s.usdc === null && (
-              <button
-                type="button"
-                className="sg-btn-primary"
-                disabled={disabled}
-                onClick={provisionVault}
-              >
-                Initialize Devnet vault
-              </button>
-            )}
-            <button
-              type="button"
-              className="sg-btn"
-              disabled={disabled}
-              onClick={() => {
-                report("");
-                open("coa");
-              }}
-            >
-              Chart of accounts
-            </button>
-            <button type="button" className="sg-btn" disabled={disabled} onClick={() => open("telegram")}>
-              Telegram
-            </button>
-            <button type="button" className="sg-btn" disabled={disabled} onClick={() => open("faucet")}>
-              Faucet
-            </button>
-            <button
-              type="button"
-              className={s.policy.is_frozen ? "sg-btn-primary" : "sg-btn-danger"}
-              disabled={disabled}
-              onClick={() => {
-                report("");
-                open("freeze");
-              }}
-            >
-              {s.policy.is_frozen ? "Unfreeze agent" : "Freeze agent"}
-            </button>
-          </div>
-        </div>
-
         {errorText && (
           <div
             role="alert"
-            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded border border-sg-hardblock bg-sg-hardblock-bg px-4 py-3 text-sm text-sg-hardblock"
+            className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sg-hardblock bg-sg-hardblock-bg px-4 py-3 text-sm text-sg-hardblock"
           >
             <span>
               <strong className="font-semibold">Error:</strong> {errorText}
@@ -544,22 +512,20 @@ export function Workspace({ live }: { live: boolean }) {
         {statusText && !errorText && (
           <div
             role="status"
-            className="mb-4 rounded border border-sg-divider bg-sg-notice-bg px-4 py-3 text-sm text-sg-notice"
+            className="mt-5 rounded-xl border border-sg-approved/30 bg-sg-notice-bg px-4 py-3 text-sm font-medium text-sg-notice"
           >
             {statusText}
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
+        <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-12">
           <div className="min-w-0 md:col-span-5 lg:col-span-5">
-            <AgentSimulator s={s} live={live} busy={disabled} submit={submit} />
+            <AgentSimulator s={s} live={live} busy={disabled} onRefresh={notify} />
           </div>
           <div className="min-w-0 md:col-span-7 lg:col-span-7">
             <FirewallFeed
               s={s}
               now={now}
-              decide={decide}
-              busy={disabled}
               loading={loadingLive}
               error={loadError}
               retry={notify}
@@ -575,12 +541,43 @@ export function Workspace({ live }: { live: boolean }) {
           error={loadError}
           retry={notify}
         />
+        </div>
       </main>
 
-      <footer className="border-t border-sg-divider bg-sg-surface">
-        <div className="mx-auto flex w-[min(1240px,calc(100%-24px))] flex-wrap items-center justify-between gap-2 py-4 text-xs text-sg-secondary sm:w-[min(1240px,calc(100%-48px))] lg:w-[min(1240px,calc(100%-80px))]">
-          <span>SpendGuard 2-Layer Pre-Execution Firewall</span>
-          <span>Two-stage accounting: 2010 off-GL commitments to balanced USDC double-entry ledger</span>
+      <footer className="border-t border-sg-primary/15 bg-sg-canvas py-8">
+        <div className="mx-auto flex w-[min(1240px,calc(100%-32px))] flex-col gap-4 sm:w-[min(1240px,calc(100%-56px))] md:flex-row md:items-center md:justify-between lg:w-[min(1240px,calc(100%-80px))]">
+          <div>
+            <Link
+              href="/"
+              className="inline-flex min-h-[44px] items-center gap-2 font-tight text-lg font-semibold tracking-[-0.025em] text-sg-primary no-underline"
+            >
+              <span className="h-2.5 w-2.5 rounded-full bg-sg-primary" aria-hidden="true" />
+              <span>SpendGuard</span>
+            </Link>
+            <p className="m-0 text-xs text-sg-secondary">
+              Two-stage accounting: 2010 off-GL commitments to balanced USDC double-entry general ledger.
+            </p>
+          </div>
+          <nav aria-label="Workspace footer links" className="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <Link
+              href="/"
+              className="inline-flex min-h-[44px] items-center text-sm font-medium text-sg-primary no-underline hover:underline"
+            >
+              Landing Overview
+            </Link>
+            <a
+              href="/actions.json"
+              className="inline-flex min-h-[44px] items-center text-sm font-medium text-sg-primary no-underline hover:underline"
+            >
+              Actions JSON
+            </a>
+            <a
+              href="/api/health"
+              className="inline-flex min-h-[44px] items-center text-sm font-medium text-sg-primary no-underline hover:underline"
+            >
+              API Health
+            </a>
+          </nav>
         </div>
       </footer>
 
@@ -629,40 +626,6 @@ export function Workspace({ live }: { live: boolean }) {
               Cancel
             </button>
           </div>
-          {feedback.text && (
-            <p role={feedback.isError ? "alert" : "status"} className="text-sm text-sg-secondary">
-              {feedback.text}
-            </p>
-          )}
-        </Modal>
-      )}
-
-      {modal === "faucet" && (
-        <Modal title={live ? "Devnet faucet" : "Sandbox faucet"} close={() => open("")}>
-          <p className="text-sm text-sg-secondary">
-            {live
-              ? "Request 1 Devnet SOL for the configured CFO wallet."
-              : "Add 1 simulated SOL to the local network reserve (account 1020)."}
-          </p>
-          <button
-            type="button"
-            disabled={busy}
-            className="sg-btn-primary"
-            onClick={() =>
-              void run(async () => {
-                if (live) {
-                  const data = await (await api("faucet", "POST", {})).json();
-                  open("");
-                  return `Airdrop submitted: ${data.signature}`;
-                }
-                set({ ...s, sol: (s.sol ?? 0) + 1 });
-                open("");
-                return "Added 1 sandbox SOL.";
-              })
-            }
-          >
-            Request 1 SOL
-          </button>
           {feedback.text && (
             <p role={feedback.isError ? "alert" : "status"} className="text-sm text-sg-secondary">
               {feedback.text}
