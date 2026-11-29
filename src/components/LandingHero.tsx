@@ -459,9 +459,14 @@ export function LandingHero({ children }: { children?: ReactNode }) {
         </a>
 
         <nav ref={navRef} aria-label="Primary navigation" className="sg-hero-nav">
-          <Link href="/" className="sg-brand-link">
-            <span className="sg-brand-dot" aria-hidden="true" />
-            <span>SpendGuard</span>
+          <Link href="/" className="sg-brand-link" aria-label="SpendGuard home">
+            <img
+              src="/logo-spendguard.png?v=2"
+              alt="SpendGuard"
+              width={874}
+              height={144}
+              className="sg-brand-logo"
+            />
           </Link>
 
           <div className="sg-nav-desktop">

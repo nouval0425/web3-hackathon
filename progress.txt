@@ -72,6 +72,21 @@
 - Overhauled `TopBar.tsx`, `WalletConnectButton.tsx`, `Workspace.tsx`, `AgentSimulator.tsx`, `FirewallFeed.tsx`, `GeneralLedgerTable.tsx`, `Modal.tsx`, `CoaModal.tsx`, and `TelegramConfigModal.tsx`: added the state-reactive grainy pastel command banner (apricot/lemon when active, rose lilac when frozen) with curved S-notch joining the cream treasury strip, `• SpendGuard` wordmark, dark-ink agent policy card & SPL Memo receipt modal, and landing-matched outlined/solid ink buttons.
 - Verified with isolated production build (`NEXT_DIST_DIR`), `bun run typecheck`, zero inline styles, zero em dashes, zero console/page errors, and full Playwright click-through + visual inspection across `1440x960`, `768x1024`, and `390x844` (Scenarios 1/2/4/5, Memo modal + Escape, Approve Once 6199, CoA add/delete 6160, Telegram & Faucet modals, CSV/QuickBooks/Xero exports, Freeze rose-banner state, and Unfreeze).
 
+## [2026-11-29] Phase 9: Deep UI/UX Audit & Financial Command Center Overhaul
+
+- Status: COMPLETED
+- Antislop Mode: Mode 1 (DURING) reused for this session.
+- Audited `/workspace` and resolved 10 real usability, information-hierarchy, and craft defects:
+  1. Compressed the marketing-sized hero header into a dense pastel command strip + curved S-notch so 100% of the Agent Simulator (including `Inspect $4.50 payment` CTA at `954px` inside `1440x960`) and Firewall Feed empty-state action sit above the fold.
+  2. Replaced 3 uniform KPI cards with a typographic 4-column cream treasury bar (`GL 1010`, urgency-reactive `GL 2010` with CFO jump action, `GL 1020` + inline `+ Faucet`, and a live 5-segment `60s velocity` meter).
+  3. Unified workspace navigation into `TopBar` (`Overview`, `Chart of accounts (N)`, `Telegram`, `Faucet`, `Connect CFO wallet`) with a keyboard-accessible `Tools` drawer on tablet/phone (`Escape` closes and restores focus), isolating `Emergency freeze` / `Unfreeze agent` on the command strip.
+  4. Added zone-coded verdict banners (Zone 1 sage, Zone 2 apricot, Zone 3 rose + inline Unfreeze) and smart auto-tab switching (`SOFT_BLOCK` -> `Approval queue`; `APPROVED`/`HARD_BLOCK` -> `Inspection log`), plus scoped modal feedback to prevent duplicate background notices.
+  5. Rebuilt `AgentSimulator` into a scannable 5-row scenario matrix (`Z1 Auto` / `Z2 Soft` / `Z3 Hard` + amounts) with dynamic submit labels and inline frozen-agent recovery.
+  6. Upgraded `FirewallFeed` voucher cards with plain-English block explanations, a 3-column LiteSVM evidence strip, separated Approve vs Reject/Freeze decision rows, inline Inspection log hash copy, post-approval CFO summaries, and 1-click quick-test empty states.
+  7. Upgraded `GeneralLedgerTable` with paired Debit/Credit journal grouping (`DR`/`CR` chips, muted zero cells, alternating journal tints) and stacked mobile journal cards (`< 768px`).
+  8. Upgraded all `--sg-*` Tailwind color tokens in `tailwind.config.ts` and `src/app/globals.css` to RGB channel variables (`rgb(var(--sg-*-rgb) / <alpha-value>)`) so translucent borders, badges, and hover tints compile and render accurately.
+- Verified with isolated production build, `bun run typecheck`, zero inline styles, zero em dashes, zero console/page errors, and full Playwright click-through + screenshot inspection across `1440x960`, `768x1024`, and `390x844`.
+
 
 ## [2026-11-29] Surgical Update: OpenRouter AI Agent Chat Input
 
@@ -79,3 +94,29 @@
 - Added `POST /api/v1/agent/chat` (`src/app/api/v1/agent/chat/route.ts`) integrating OpenRouter Chat Completions (`OPENROUTER_API_KEY`, configurable `OPENROUTER_MODEL` defaulting to `openrouter/free`) with the `execute_usdc_transfer` tool declaration and direct execution through the existing SpendGuard deterministic firewall (`executeSpend`, Telegram alert, and Blink URL on `SOFT_BLOCK`).
 - Added a compact natural-language AI Agent prompt form (`#agent-prompt-input` + `Send to AI Agent` button) and 2-line result box (agent tool call + SpendGuard deterministic verdict) at the top of `src/components/AgentSimulator.tsx`, wired to `onRefresh` in `src/components/Workspace.tsx`.
 - Verified `bun run typecheck`, `bun run build`, and browser interaction on `/workspace`.
+
+
+## [2026-11-29] Live AI Agent Console & Production Flow Restored on Phase 9 UI
+
+- Status: COMPLETED
+- Restored the live Autonomous Treasury AI Agent Console in `src/components/AgentSimulator.tsx` (multi-turn OpenRouter chat via `POST /api/v1/agent/chat`, tool-call summary, SpendGuard verdict badge + Solscan link, provisioned Devnet vendor directory, inline frozen-agent `Unfreeze agent` banner) while preserving the Phase 9 warm cream/charcoal visual system and compact dark header.
+- Wired `onVerdict` in `src/components/Workspace.tsx` so live AI agent results automatically update the zone-coded status banner and switch `FirewallFeed` between `Approval queue` (`SOFT_BLOCK`) and `Inspection log` (`APPROVED`/`HARD_BLOCK`).
+- Restored Telegram-only CFO approval/rejection notice and `CONFIRMING` label in `src/components/FirewallFeed.tsx`, removed test-scenario simulator controls and quick-test buttons across `AgentSimulator.tsx`, `FirewallFeed.tsx`, `GeneralLedgerTable.tsx`, and `Workspace.tsx`, and removed all `Faucet` buttons/modal from `TopBar.tsx` and `Workspace.tsx`.
+- Verified `bun run typecheck` (0 errors) and static checks (zero inline styles, zero em dashes).
+
+
+## [2026-11-29] Bencho ToastStack Integration for Workspace Alerts
+
+- Status: COMPLETED
+- Installed `framer-motion@14.14.0` and `lucide-react@1.83.0` via Bun (`package.json`, `bun.lock`).
+- Added MIT-licensed Bencho `ToastStack` component in `src/components/ToastStack.tsx` with original comments preserved, `prefers-reduced-motion` support, zero inline styles, and controlled `items`/`onDismiss`/`onAction` props (plus standalone pool fallback).
+- Added `.tst` styles to `src/app/globals.css`, mapping Bencho's tokens (`--fill-on`, `--ink`, `--fill-slab`, `--font-ui`, `--pane-edge`, `--signal`, `--tst-r`) to SpendGuard's existing `--sg-*` tokens and `--font-inter-tight` with `--tst-r: 20px` scoped locally on `.tst`.
+- Replaced the inline `Realtime connected` and status/error alert banners in `src/components/Workspace.tsx` with a bottom-right floating `ToastStack`.
+- Verified `bun run typecheck` (0 errors) and zero inline styles or unmapped tokens.
+
+
+## [2026-11-29] Brand Logo & Favicon Update
+
+- Status: COMPLETED
+- Extracted clean transparent anti-aliased PNG assets from the supplied SpendGuard brand mark (`public/logo-spendguard.png` horizontal lockup, `public/logo-spendguard-mark.png` square icon mark, and `src/app/icon.png` 128x128 browser favicon) while preserving the opaque white toggle knob inside the orange pill and removing `src/app/icon.svg`.
+- Replaced the dot-and-text wordmark across `LandingHero.tsx`, `LandingArchitecture.tsx`, `TopBar.tsx`, `Workspace.tsx`, and `src/app/landing.css`, and verified `bun run typecheck` (0 errors).

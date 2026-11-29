@@ -12,17 +12,25 @@ import {
   type Account,
   type Snapshot,
 } from "@/lib/workspace";
-import { AgentSimulator } from "./AgentSimulator";
+import { AgentSimulator, type AgentToolCall, type FirewallVerdict } from "./AgentSimulator";
 import { CoaModal } from "./CoaModal";
 import { FirewallFeed } from "./FirewallFeed";
 import { GeneralLedgerTable } from "./GeneralLedgerTable";
 import { Modal } from "./Modal";
 import { TelegramConfigModal } from "./TelegramConfigModal";
+import { ToastStack, type ToastItem, type ToastKind } from "./ToastStack";
 import { TopBar } from "./TopBar";
+
+type FeedbackTone = "neutral" | "approved" | "softblock" | "hardblock" | "error";
 
 type FeedbackState = {
   text: string;
-  isError: boolean;
+  tone: FeedbackTone;
+};
+
+type FeedRouteSignal = {
+  tab: "queue" | "log";
+  seq: number;
 };
 
 async function api(
@@ -50,6 +58,48 @@ async function api(
   return response;
 }
 
+function toToastPayload(text: string, tone: FeedbackTone): Omit<ToastItem, "id"> {
+  if (tone === "approved") {
+    const isZone1 = text.startsWith("Zone 1 auto-approved:");
+    return {
+      kind: "success",
+      title: isZone1 ? "Zone 1 auto-approved" : "Action completed",
+      body: isZone1 ? text.replace(/^Zone 1 auto-approved:\s*/i, "") : text,
+    };
+  }
+  if (tone === "softblock") {
+    return {
+      kind: "warning",
+      title: "Zone 2 soft-blocked",
+      body: text.replace(/^Zone 2 soft-blocked[^:]*:\s*/i, ""),
+      action: "Review",
+      actionKey: "queue",
+    };
+  }
+  if (tone === "hardblock") {
+    const isZone3 = text.startsWith("Zone 3 hard-blocked");
+    return {
+      kind: "error",
+      title: isZone3 ? "Zone 3 hard-blocked" : "Agent frozen",
+      body: isZone3 ? text.replace(/^Zone 3 hard-blocked[^:]*:\s*/i, "") : text,
+      action: "Unfreeze",
+      actionKey: "unfreeze",
+    };
+  }
+  if (tone === "error") {
+    return {
+      kind: "error",
+      title: "Request failed",
+      body: text,
+    };
+  }
+  return {
+    kind: "info" as ToastKind,
+    title: "Treasury update",
+    body: text,
+  };
+}
+
 export function Workspace({ live }: { live: boolean }) {
   const [s, set] = useState<Snapshot>(() => initialState(!live));
   const [wallet, setWallet] = useState("");
@@ -57,15 +107,42 @@ export function Workspace({ live }: { live: boolean }) {
   const [modal, open] = useState("");
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const [feedback, setFeedback] = useState<FeedbackState>({ text: "", isError: false });
+  const [feedback, setFeedback] = useState<FeedbackState>({ text: "", tone: "neutral" });
   const [loadError, setLoadError] = useState("");
   const [now, tick] = useState(0);
+  const [authReady, setAuthReady] = useState(!live);
   const [connected, setConnected] = useState(false);
   const [revision, update] = useState(0);
   const [stream, setStream] = useState("Connecting");
+  const [feedRoute, setFeedRoute] = useState<FeedRouteSignal>({ tab: "queue", seq: 0 });
+  const toastSeq = useRef(1);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const notify = useCallback(() => update((n) => n + 1), []);
-  const report = useCallback((text: string, isError = false) => setFeedback({ text, isError }), []);
+  const pushToast = useCallback((toast: Omit<ToastItem, "id">) => {
+    setToasts((prev) => {
+      if (prev[0] && prev[0].title === toast.title && prev[0].body === toast.body) {
+        return prev;
+      }
+      const nextItem: ToastItem = { ...toast, id: toastSeq.current++ };
+      return [nextItem, ...prev].slice(0, 6);
+    });
+  }, []);
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+  const report = useCallback(
+    (text: string, tone: FeedbackTone = "neutral") => {
+      setFeedback({ text, tone });
+      if (text) {
+        pushToast(toToastPayload(text, tone));
+      }
+    },
+    [pushToast],
+  );
+  const routeFeed = useCallback((tab: "queue" | "log") => {
+    setFeedRoute((prev) => ({ tab, seq: prev.seq + 1 }));
+  }, []);
 
   useEffect(() => {
     tick(Date.now());
@@ -88,11 +165,14 @@ export function Workspace({ live }: { live: boolean }) {
     try {
       const client = getSupabaseClient();
       const { data } = client.auth.onAuthStateChange((_event, session) => {
+        setAuthReady(true);
         setWallet(session?.user.id ?? "");
         if (!session) {
           set(initialState(false));
           setConnected(false);
           setLoadError("");
+        } else {
+          setToasts((prev) => prev.filter((item) => item.title !== "Connect CFO wallet"));
         }
       });
       return () => data.subscription.unsubscribe();
@@ -112,6 +192,7 @@ export function Workspace({ live }: { live: boolean }) {
           set(data);
           setConnected(true);
           setLoadError("");
+          setToasts((prev) => prev.filter((item) => item.title !== "Treasury sync failed"));
         }
       })
       .catch((err: Error) => {
@@ -147,44 +228,62 @@ export function Workspace({ live }: { live: boolean }) {
     };
   }, [live, wallet, connected, notify]);
 
-  async function run(work: () => Promise<string>): Promise<boolean> {
+  useEffect(() => {
+    if (!live || !authReady) return;
+    if (loadError) {
+      pushToast({
+        kind: "error",
+        title: "Treasury sync failed",
+        body: loadError,
+        action: "Retry",
+        actionKey: "retry",
+      });
+      return;
+    }
+    if (!wallet) {
+      pushToast({
+        kind: "info",
+        title: "Connect CFO wallet",
+        body: "Sign in to load the live Devnet treasury.",
+      });
+      return;
+    }
+    if (!connected) return;
+    if (stream === "Realtime connected") {
+      pushToast({
+        kind: "success",
+        title: "Realtime connected",
+        body: "Synced with Supabase and Solana Devnet.",
+      });
+    } else if (stream === "Refreshing periodically") {
+      pushToast({
+        kind: "info",
+        title: "Periodic sync active",
+        body: "Refreshing treasury snapshot every 12s.",
+      });
+    }
+  }, [live, authReady, wallet, connected, stream, loadError, pushToast]);
+
+  async function run(work: () => Promise<FeedbackState | string>): Promise<boolean> {
     if (lock.current) return false;
     lock.current = true;
     setBusy(true);
     report("");
     try {
-      report(await work(), false);
+      const outcome = await work();
+      if (typeof outcome === "string") {
+        report(outcome, "neutral");
+      } else {
+        report(outcome.text, outcome.tone);
+      }
       return true;
     } catch (err) {
-      report(err instanceof Error ? err.message : "Request failed.", true);
+      report(err instanceof Error ? err.message : "Request failed.", "error");
       return false;
     } finally {
       lock.current = false;
       setBusy(false);
     }
-  }
-
-  async function fetchResult(
-    path: string,
-    payload: unknown,
-    headers: Record<string, string> = {},
-  ) {
-    const { data } = await getSupabaseClient().auth.getSession();
-    if (!data.session) throw Error("Sign in with your CFO wallet.");
-    const result = await fetch(`/api/dashboard/${path}`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${data.session.access_token}`,
-        ...headers,
-      },
-      body: JSON.stringify(payload),
-    });
-    const value = await result.json();
-    if (!result.ok && value.status !== "HARD_BLOCK") {
-      throw Error(value.error ?? "Request failed.");
-    }
-    return value;
   }
 
   function connect() {
@@ -235,6 +334,50 @@ export function Workspace({ live }: { live: boolean }) {
   const loadingLive = live && Boolean(wallet) && !connected && !loadError;
   const disabled = busy || (live && !connected);
 
+  const handleAgentVerdict = useCallback(
+    (verdict: FirewallVerdict, toolCall: AgentToolCall | null) => {
+      const vendor = toolCall?.arguments.vendor_name ?? "vendor";
+      const amount = toolCall ? amountText(toolCall.arguments.amount) : "";
+      const glCode = toolCall?.arguments.gl_code ?? "";
+      if (verdict.status === "APPROVED") {
+        routeFeed("log");
+        report(
+          `Zone 1 auto-approved: ${amount ? `${amount} USDC to ${vendor} ` : ""}settled on Solana Devnet${glCode ? ` (GL ${glCode})` : ""}.`,
+          "approved",
+        );
+        return;
+      }
+      if (verdict.status === "SOFT_BLOCK") {
+        routeFeed("queue");
+        const reason = (verdict.block_reason_code ?? "POLICY_REVIEW").replaceAll("_", " ").toLowerCase();
+        report(
+          `Zone 2 soft-blocked (${reason}): ${amount ? `${amount} USDC held ` : "held "}under Clearing 2010 and sent to Telegram for CFO approval.`,
+          "softblock",
+        );
+        return;
+      }
+      if (verdict.status === "HARD_BLOCK") {
+        routeFeed("log");
+        const reason = (verdict.block_reason_code ?? "POLICY_VIOLATION").replaceAll("_", " ").toLowerCase();
+        report(
+          `Zone 3 hard-blocked (${reason}): transfer rejected before signing and agent frozen on-chain.`,
+          "hardblock",
+        );
+        return;
+      }
+      if (verdict.status === "SIMULATING") {
+        routeFeed("log");
+        report("Transaction broadcast to Solana Devnet. Confirming finality...", "neutral");
+        return;
+      }
+      if (verdict.status === "ERROR" || verdict.status === "REJECTED") {
+        routeFeed("log");
+        report(verdict.error ?? "Transfer rejected by firewall.", "error");
+      }
+    },
+    [report, routeFeed],
+  );
+
   function saveAccount(account: Account) {
     return run(async () => {
       if (!account.account_name.trim()) throw Error("Enter an account name.");
@@ -250,7 +393,7 @@ export function Workspace({ live }: { live: boolean }) {
           accounts: [...s.accounts, account].sort((a, b) => a.gl_code.localeCompare(b.gl_code)),
         });
       }
-      return `Account ${account.gl_code} added.`;
+      return { tone: "approved", text: `Account ${account.gl_code} added to Master CoA.` };
     });
   }
 
@@ -268,7 +411,7 @@ export function Workspace({ live }: { live: boolean }) {
           accounts: s.accounts.filter((item) => item.gl_code !== code || item.is_system_default),
         });
       }
-      return `Account ${code} deleted.`;
+      return { tone: "neutral", text: `Account ${code} deleted from Master CoA.` };
     });
   }
 
@@ -283,7 +426,7 @@ export function Workspace({ live }: { live: boolean }) {
       anchor.download = `spendguard-${live ? "" : "sandbox-"}${format}.csv`;
       anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      return "CSV exported.";
+      return { tone: "approved", text: `Exported ${format.toUpperCase()} ledger CSV.` };
     });
   }
 
@@ -302,13 +445,14 @@ export function Workspace({ live }: { live: boolean }) {
         await api("provision", "POST", { signed: signed.serialize().toString("base64") })
       ).json();
       notify();
-      return `Devnet vault & agent policy initialized: ${confirmed.signature}`;
+      return { tone: "approved", text: `Devnet vault & agent policy initialized: ${confirmed.signature}` };
     });
   }
 
   function toggleFreeze() {
     void run(async () => {
-      if (live && s.policy.is_frozen) {
+      const wasFrozen = s.policy.is_frozen;
+      if (live && wasFrozen) {
         const { Transaction } = await import("@solana/web3.js");
         const { PhantomWalletAdapter } = await import("@solana/wallet-adapter-phantom");
         const provider = adapter.current ?? new PhantomWalletAdapter();
@@ -324,59 +468,74 @@ export function Workspace({ live }: { live: boolean }) {
         await api("freeze", "POST", { agent_id: s.policy.agent_id, reason: "CFO kill switch" });
         notify();
       } else {
-        set({ ...s, policy: { ...s.policy, is_frozen: !s.policy.is_frozen } });
+        set({ ...s, policy: { ...s.policy, is_frozen: !wasFrozen } });
       }
       open("");
-      return s.policy.is_frozen ? "Agent unfrozen." : "Agent freeze requested.";
+      return wasFrozen
+        ? { tone: "approved", text: `Agent ${s.policy.agent_id} unfrozen and ready for new payments.` }
+        : { tone: "hardblock", text: `Agent ${s.policy.agent_id} frozen. All outgoing payments halted.` };
     });
   }
 
-  const metricCells = [
-    {
-      label: "Treasury balance",
-      code: "1010",
-      value: amountText(s.usdc),
-      unit: "USDC",
-    },
-    {
-      label: "Network reserve",
-      code: "1020",
-      value: amountText(s.sol, 3),
-      unit: "SOL",
-    },
-    {
-      label: "Pending commitments",
-      code: "2010",
-      value: live && !wallet ? "Unavailable" : amountText(s.pending),
-      unit: "USDC",
-    },
-  ];
+  const pendingCount = s.txs.filter(
+    (voucher) => voucher.status === "SOFT_BLOCK" && voucher.expires_at !== null && Date.parse(voucher.expires_at) > now,
+  ).length;
 
-  const passiveStatus = live
-    ? wallet
-      ? connected
-        ? stream
-        : "Loading treasury..."
-      : "Connect your CFO wallet to load the treasury."
-    : "";
+  const dailySettledUsdc =
+    s.entries.reduce((sum, row) => sum + Math.round(Number(row.debit_usdc) * 1e6), 0) / 1e6;
 
-  const statusText = busy ? "Processing..." : !feedback.isError ? feedback.text || passiveStatus : "";
-  const errorText = loadError || (feedback.isError ? feedback.text : "");
+  const handleToastAction = useCallback(
+    (item: ToastItem) => {
+      if (item.actionKey === "retry") {
+        notify();
+        dismissToast(item.id);
+        return;
+      }
+      if (item.actionKey === "queue") {
+        routeFeed("queue");
+        document.getElementById("firewall-feed")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        return;
+      }
+      if (item.actionKey === "unfreeze") {
+        report("");
+        open("freeze");
+      }
+    },
+    [notify, dismissToast, routeFeed, report],
+  );
 
   return (
     <div className="flex min-h-screen flex-col bg-sg-canvas text-sg-primary">
-      <TopBar live={live} frozen={s.policy.is_frozen} wallet={wallet} connect={connect} busy={busy} />
+      <TopBar
+        live={live}
+        frozen={s.policy.is_frozen}
+        wallet={wallet}
+        accountCount={s.accounts.length}
+        disabled={disabled}
+        busy={busy}
+        connect={connect}
+        onOpenModal={(name) => {
+          report("");
+          open(name);
+        }}
+      />
 
       <main id="main" aria-labelledby="workspace-title" className="flex-1">
         <section className={`sg-ws-banner ${s.policy.is_frozen ? "sg-ws-banner-frozen" : ""}`}>
           <div className="sg-hero-grain" aria-hidden="true" />
 
-          <div className="relative z-10 mx-auto w-[min(1240px,calc(100%-32px))] pb-14 pt-8 sm:w-[min(1240px,calc(100%-56px))] sm:pb-16 sm:pt-11 lg:w-[min(1240px,calc(100%-80px))]">
-            <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <div className="relative z-10 mx-auto w-[min(1260px,calc(100%-32px))] pb-9 pt-4 sm:w-[min(1260px,calc(100%-56px))] sm:pb-10 sm:pt-5 lg:w-[min(1260px,calc(100%-80px))]">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div>
-                <div className="flex flex-wrap items-center gap-2.5 text-[13px] font-medium">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1
+                    id="workspace-title"
+                    className="m-0 font-tight text-[clamp(30px,3.2vw,44px)] font-medium leading-[1.02] tracking-[-0.03em] text-sg-primary"
+                  >
+                    Treasury workspace
+                  </h1>
                   <span
-                    className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1 ${
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium ${
                       live && !connected
                         ? "border-sg-control bg-sg-canvas/85 text-sg-secondary"
                         : s.policy.is_frozen
@@ -400,22 +559,17 @@ export function Workspace({ live }: { live: boolean }) {
                         ? "Agent frozen"
                         : "Agent active"}
                   </span>
-                  <span className="font-mono text-xs text-sg-primary/80">
-                    {s.policy.agent_id} · {s.policy.cost_center}
-                  </span>
                 </div>
 
-                <h1
-                  id="workspace-title"
-                  className="mt-4 font-tight text-[clamp(40px,5.4vw,72px)] font-medium leading-[0.94] tracking-[-0.032em] text-sg-primary"
-                >
-                  Treasury workspace
-                </h1>
-                <p className="mt-3 max-w-[58ch] text-[15px] leading-relaxed text-sg-primary/80 sm:text-[17px]">
-                  {live
-                    ? "Issue live instructions to the AI treasury agent, approve soft-blocked vouchers in Telegram, and audit settled double-entry journals on Solana Devnet."
-                    : "Configure DATABASE_URL in .env to connect your Solana Devnet treasury, AI agent, and live Supabase ledger."}
-                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-sg-primary/80 sm:text-[13px]">
+                  <span className="font-mono font-medium text-sg-primary">
+                    {s.policy.agent_id} · {s.policy.cost_center}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums">
+                    Settled today: <strong>${amountText(dailySettledUsdc)}</strong> / $1,000.00 daily cap
+                  </span>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -429,20 +583,7 @@ export function Workspace({ live }: { live: boolean }) {
                     Initialize Devnet vault
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="sg-btn-outline"
-                  disabled={disabled}
-                  onClick={() => {
-                    report("");
-                    open("coa");
-                  }}
-                >
-                  Chart of accounts
-                </button>
-                <button type="button" className="sg-btn-outline" disabled={disabled} onClick={() => open("telegram")}>
-                  Telegram
-                </button>
+
                 <button
                   type="button"
                   className={s.policy.is_frozen ? "sg-btn-primary" : "sg-btn-danger"}
@@ -452,7 +593,7 @@ export function Workspace({ live }: { live: boolean }) {
                     open("freeze");
                   }}
                 >
-                  {s.policy.is_frozen ? "Unfreeze agent" : "Freeze agent"}
+                  {s.policy.is_frozen ? "Unfreeze agent" : "Emergency freeze"}
                 </button>
               </div>
             </div>
@@ -468,91 +609,154 @@ export function Workspace({ live }: { live: boolean }) {
           </div>
         </section>
 
-        <div className="mx-auto w-[min(1240px,calc(100%-32px))] pb-12 pt-5 sm:w-[min(1240px,calc(100%-56px))] sm:pt-7 lg:w-[min(1240px,calc(100%-80px))]">
-        <section aria-label="Treasury balances and commitments">
-          <div className="grid grid-cols-1 gap-4 border-b border-sg-divider pb-7 sm:grid-cols-3 sm:gap-6">
-            {metricCells.map((cell) => (
-              <div
-                key={cell.code}
-                className="rounded-xl border border-sg-divider bg-sg-surface px-5 py-4 sm:px-6 sm:py-5"
-              >
-                <div className="flex items-start justify-between gap-2 text-[13px] text-sg-secondary">
-                  <span>{cell.label}</span>
-                  <span className="shrink-0 whitespace-nowrap rounded bg-sg-elevated px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-sg-primary">
-                    GL {cell.code}
-                  </span>
-                </div>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <strong className="font-tight text-[clamp(30px,3.2vw,44px)] font-medium leading-none tracking-[-0.03em] tabular-nums text-sg-primary">
-                    {cell.value}
-                  </strong>
-                  <span className="text-xs font-medium text-sg-secondary">{cell.unit}</span>
-                </div>
+        <div className="mx-auto w-[min(1260px,calc(100%-32px))] pb-12 pt-3 sm:w-[min(1260px,calc(100%-56px))] lg:w-[min(1260px,calc(100%-80px))]">
+          <section
+            aria-label="Treasury balances and velocity limits"
+            className="grid grid-cols-1 divide-y divide-sg-divider border-b border-sg-divider pb-5 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-12 lg:divide-x"
+          >
+            <div className="py-3 sm:pr-5 lg:col-span-4 lg:py-2 lg:pr-6">
+              <div className="flex items-center justify-between gap-2 text-xs text-sg-secondary">
+                <span className="font-medium">Treasury vault</span>
+                <span className="shrink-0 whitespace-nowrap rounded bg-sg-elevated px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-sg-primary">
+                  GL 1010
+                </span>
               </div>
-            ))}
-          </div>
-        </section>
+              <div className="mt-1.5 flex items-baseline gap-2">
+                <strong className="font-tight text-[clamp(30px,3vw,42px)] font-medium leading-none tracking-[-0.03em] tabular-nums text-sg-primary">
+                  {amountText(s.usdc)}
+                </strong>
+                <span className="text-xs font-medium text-sg-secondary">USDC</span>
+              </div>
+            </div>
 
-        {errorText && (
-          <div
-            role="alert"
-            className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sg-hardblock bg-sg-hardblock-bg px-4 py-3 text-sm text-sg-hardblock"
-          >
-            <span>
-              <strong className="font-semibold">Error:</strong> {errorText}
-            </span>
-            {live && wallet && !connected && (
-              <button type="button" className="sg-btn" onClick={notify}>
-                Retry
-              </button>
-            )}
-          </div>
-        )}
+            <div className="py-3 sm:pl-5 lg:col-span-3 lg:px-6 lg:py-2">
+              <div className="flex items-center justify-between gap-2 text-xs text-sg-secondary">
+                <span className="font-medium">Pending commitments</span>
+                <span className="shrink-0 whitespace-nowrap rounded bg-sg-elevated px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-sg-primary">
+                  GL 2010
+                </span>
+              </div>
+              <div className="mt-1.5 flex flex-wrap items-baseline gap-2">
+                <strong
+                  className={`font-tight text-[clamp(26px,2.5vw,34px)] font-medium leading-none tracking-[-0.03em] tabular-nums ${
+                    pendingCount > 0 ? "text-sg-softblock" : "text-sg-primary"
+                  }`}
+                >
+                  {live && !wallet ? "Unavailable" : amountText(s.pending)}
+                </strong>
+                <span className="text-xs font-medium text-sg-secondary">USDC</span>
+                {pendingCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => routeFeed("queue")}
+                    className="ml-auto inline-flex min-h-[44px] items-center rounded-lg border border-sg-softblock/40 bg-sg-softblock-bg px-2.5 py-1 font-mono text-xs font-medium text-sg-softblock hover:underline"
+                  >
+                    {pendingCount} awaiting CFO
+                  </button>
+                )}
+              </div>
+            </div>
 
-        {statusText && !errorText && (
-          <div
-            role="status"
-            className="mt-5 rounded-xl border border-sg-approved/30 bg-sg-notice-bg px-4 py-3 text-sm font-medium text-sg-notice"
-          >
-            {statusText}
-          </div>
-        )}
+            <div className="py-3 sm:border-t sm:border-sg-divider sm:pr-5 lg:col-span-3 lg:border-t-0 lg:px-6 lg:py-2">
+              <div className="flex items-center justify-between gap-2 text-xs text-sg-secondary">
+                <span className="font-medium">Network reserve</span>
+                <span className="shrink-0 whitespace-nowrap rounded bg-sg-elevated px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-sg-primary">
+                  GL 1020
+                </span>
+              </div>
+              <div className="mt-1.5 flex items-baseline gap-1.5">
+                <strong className="font-tight text-[clamp(24px,2.3vw,32px)] font-medium leading-none tracking-[-0.03em] tabular-nums text-sg-primary">
+                  {amountText(s.sol, 3)}
+                </strong>
+                <span className="text-xs font-medium text-sg-secondary">SOL</span>
+              </div>
+            </div>
 
-        <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-12">
-          <div className="min-w-0 md:col-span-5 lg:col-span-5">
-            <AgentSimulator s={s} live={live} busy={disabled} onRefresh={notify} />
-          </div>
-          <div className="min-w-0 md:col-span-7 lg:col-span-7">
-            <FirewallFeed
-              s={s}
-              now={now}
-              loading={loadingLive}
-              error={loadError}
-              retry={notify}
-            />
-          </div>
-        </div>
+            <div className="py-3 sm:border-t sm:border-sg-divider sm:pl-5 lg:col-span-2 lg:border-t-0 lg:py-2 lg:pl-6">
+              <div className="flex items-center justify-between gap-2 text-xs text-sg-secondary">
+                <span className="font-medium">60s velocity</span>
+                <span className="font-mono text-xs font-medium tabular-nums text-sg-primary">
+                  {s.velocity} / 5
+                </span>
+              </div>
+              <div
+                className="mt-3 grid grid-cols-5 gap-1.5"
+                role="meter"
+                aria-label="Transactions in the last 60 seconds"
+                aria-valuemin={0}
+                aria-valuemax={5}
+                aria-valuenow={Math.min(5, s.velocity)}
+              >
+                {[1, 2, 3, 4, 5].map((step) => {
+                  const filled = s.velocity >= step;
+                  const segClass = !filled
+                    ? "bg-sg-divider"
+                    : s.velocity >= 5
+                      ? "bg-sg-hardblock"
+                      : s.velocity >= 4
+                        ? "bg-sg-softblock"
+                        : "bg-sg-primary";
+                  return <span key={step} className={`h-2.5 rounded-sm ${segClass}`} aria-hidden="true" />;
+                })}
+              </div>
+              <p className="m-0 mt-1.5 text-[11px] text-sg-secondary">
+                {s.velocity >= 5 ? "Hard-block on next tx" : "Sliding rate guard"}
+              </p>
+            </div>
+          </section>
 
-        <GeneralLedgerTable
-          s={s}
-          download={downloadCsv}
-          busy={disabled}
-          loading={loadingLive}
-          error={loadError}
-          retry={notify}
-        />
+          <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <div className="min-w-0 lg:col-span-5">
+              <AgentSimulator
+                s={s}
+                live={live}
+                busy={disabled}
+                onRefresh={notify}
+                onVerdict={handleAgentVerdict}
+                onUnfreeze={() => {
+                  report("");
+                  open("freeze");
+                }}
+              />
+            </div>
+            <div className="min-w-0 lg:col-span-7">
+              <FirewallFeed
+                s={s}
+                now={now}
+                loading={loadingLive}
+                error={loadError}
+                retry={notify}
+                routeSignal={feedRoute}
+              />
+            </div>
+          </div>
+
+          <GeneralLedgerTable
+            s={s}
+            download={downloadCsv}
+            busy={disabled}
+            loading={loadingLive}
+            error={loadError}
+            retry={notify}
+          />
         </div>
       </main>
 
-      <footer className="border-t border-sg-primary/15 bg-sg-canvas py-8">
-        <div className="mx-auto flex w-[min(1240px,calc(100%-32px))] flex-col gap-4 sm:w-[min(1240px,calc(100%-56px))] md:flex-row md:items-center md:justify-between lg:w-[min(1240px,calc(100%-80px))]">
+      <footer className="border-t border-sg-primary/15 bg-sg-canvas py-7">
+        <div className="mx-auto flex w-[min(1260px,calc(100%-32px))] flex-col gap-4 sm:w-[min(1260px,calc(100%-56px))] md:flex-row md:items-center md:justify-between lg:w-[min(1260px,calc(100%-80px))]">
           <div>
             <Link
               href="/"
-              className="inline-flex min-h-[44px] items-center gap-2 font-tight text-lg font-semibold tracking-[-0.025em] text-sg-primary no-underline"
+              aria-label="SpendGuard home"
+              className="inline-flex min-h-[44px] items-center no-underline"
             >
-              <span className="h-2.5 w-2.5 rounded-full bg-sg-primary" aria-hidden="true" />
-              <span>SpendGuard</span>
+              <img
+                src="/logo-spendguard.png?v=2"
+                alt="SpendGuard"
+                width={874}
+                height={144}
+                className="h-6 w-auto object-contain"
+              />
             </Link>
             <p className="m-0 text-xs text-sg-secondary">
               Two-stage accounting: 2010 off-GL commitments to balanced USDC double-entry general ledger.
@@ -590,7 +794,7 @@ export function Workspace({ live }: { live: boolean }) {
           remove={removeAccount}
           busy={busy}
           message={feedback.text}
-          isError={feedback.isError}
+          isError={feedback.tone === "error"}
         />
       )}
 
@@ -627,12 +831,16 @@ export function Workspace({ live }: { live: boolean }) {
             </button>
           </div>
           {feedback.text && (
-            <p role={feedback.isError ? "alert" : "status"} className="text-sm text-sg-secondary">
+            <p role={feedback.tone === "error" ? "alert" : "status"} className="text-sm text-sg-secondary">
               {feedback.text}
             </p>
           )}
         </Modal>
       )}
+
+      <div className="pointer-events-none fixed left-1/2 top-2.5 z-50 -translate-x-1/2">
+        <ToastStack items={toasts} onDismiss={dismissToast} onAction={handleToastAction} />
+      </div>
     </div>
   );
 }

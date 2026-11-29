@@ -165,12 +165,11 @@
   text-decoration: none;
 }
 
-.sg-brand-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 9999px;
-  background-color: var(--land-ink);
-  flex: none;
+.sg-brand-logo {
+  display: block;
+  height: 26px;
+  width: auto;
+  object-fit: contain;
 }
 
 .sg-nav-desktop {
@@ -616,9 +615,8 @@
     font-size: calc(25 * var(--u));
   }
 
-  .sg-brand-dot {
-    width: calc(13 * var(--u));
-    height: calc(13 * var(--u));
+  .sg-brand-logo {
+    height: max(26px, calc(30 * var(--u)));
   }
 
   .sg-nav-desktop {

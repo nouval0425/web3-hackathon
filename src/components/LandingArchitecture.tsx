@@ -606,9 +606,14 @@ export function LandingFooter() {
     <footer className="border-t border-[#0D0D0C]/15 bg-[#FBF6EF] py-10">
       <div className="sg-section-wrap flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
         <div>
-          <Link href="/" className="sg-brand-link">
-            <span className="sg-brand-dot" aria-hidden="true" />
-            <span>SpendGuard</span>
+          <Link href="/" className="sg-brand-link" aria-label="SpendGuard home">
+            <img
+              src="/logo-spendguard.png?v=2"
+              alt="SpendGuard"
+              width={874}
+              height={144}
+              className="h-6 w-auto object-contain"
+            />
           </Link>
           <p className="m-0 mt-1 text-sm text-[#504E4C]">
             Pre-execution AI agent firewall and double-entry accounting layer on Solana Devnet.

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase";
 import { amountText, normalizeGlCodes, type Snapshot } from "@/lib/workspace";
 
-type AgentToolCall = {
+export type AgentToolCall = {
   name: string;
   arguments: {
     vendor_name: string;
@@ -15,8 +15,9 @@ type AgentToolCall = {
   };
 };
 
-type FirewallVerdict = {
+export type FirewallVerdict = {
   status?: string;
+  tx_id?: string;
   block_reason_code?: string | null;
   journal_id?: string | null;
   solscan_url?: string | null;
@@ -44,6 +45,8 @@ type ConversationTurn = {
 type AgentSimulatorProps = {
   s: Snapshot;
   onRefresh?: () => void;
+  onVerdict?: (verdict: FirewallVerdict, toolCall: AgentToolCall | null) => void;
+  onUnfreeze: () => void;
   busy: boolean;
   live: boolean;
 };
@@ -65,6 +68,11 @@ function verdictBadge(status?: string) {
         label: "HARD BLOCK",
         classes: "border-sg-hardblock/40 bg-sg-hardblock-bg text-sg-hardblock",
       };
+    case "SIMULATING":
+      return {
+        label: "CONFIRMING",
+        classes: "border-sg-control/40 bg-sg-elevated text-sg-primary",
+      };
     case "ERROR":
     case "REJECTED":
       return {
@@ -79,7 +87,30 @@ function verdictBadge(status?: string) {
   }
 }
 
-export function AgentSimulator({ s, onRefresh, busy, live }: AgentSimulatorProps) {
+function verdictSummary(result: FirewallVerdict): string {
+  if (result.status === "APPROVED") {
+    return `Settled on Solana Devnet (${result.journal_id ?? "posted"}).`;
+  }
+  if (result.status === "SOFT_BLOCK") {
+    return `${result.block_reason_code ?? "SOFT_BLOCK"}. Sent to Telegram for CFO approval.`;
+  }
+  if (result.status === "HARD_BLOCK") {
+    return `${result.block_reason_code ?? "HARD_BLOCK"}. Agent frozen on-chain.`;
+  }
+  if (result.status === "SIMULATING") {
+    return "Transaction broadcast to Solana Devnet. Waiting for finality confirmation.";
+  }
+  return result.error || result.status || "Evaluation completed.";
+}
+
+export function AgentSimulator({
+  s,
+  onRefresh,
+  onVerdict,
+  onUnfreeze,
+  busy,
+  live,
+}: AgentSimulatorProps) {
   const [prompt, setPrompt] = useState("");
   const [turns, setTurns] = useState<ConversationTurn[]>([]);
   const [sending, setSending] = useState(false);
@@ -141,21 +172,27 @@ export function AgentSimulator({ s, onRefresh, busy, live }: AgentSimulatorProps
         throw Error(data?.error ?? "AI agent request failed.");
       }
 
+      const resolvedVerdict: FirewallVerdict | null =
+        !live && data?.toolCall
+          ? {
+              status: "ERROR",
+              error: "Configure DATABASE_URL in .env to execute live Solana Devnet transfers.",
+            }
+          : (data?.firewallResult ?? null);
+
       const nextTurn: ConversationTurn = {
         id: crypto.randomUUID(),
         prompt: trimmed,
         timestamp,
         reply: data?.reply ?? "",
         toolCall: data?.toolCall ?? null,
-        firewallResult:
-          !live && data?.toolCall
-            ? {
-                status: "ERROR",
-                error: "Configure DATABASE_URL in .env to execute live Solana Devnet transfers.",
-              }
-            : (data?.firewallResult ?? null),
+        firewallResult: resolvedVerdict,
       };
       setTurns((prev) => [...prev, nextTurn]);
+
+      if (resolvedVerdict) {
+        onVerdict?.(resolvedVerdict, data?.toolCall ?? null);
+      }
       if (data?.toolCall && live) {
         onRefresh?.();
       }
@@ -182,36 +219,35 @@ export function AgentSimulator({ s, onRefresh, busy, live }: AgentSimulatorProps
       aria-labelledby="agent-console-heading"
       className="flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-sg-control/60 bg-sg-surface"
     >
-      <div className="sg-dark-surface bg-sg-forest px-5 py-5 text-sg-canvas sm:px-6 sm:py-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-sg-forest-muted">
-          <span className="font-medium tracking-[0.02em]">Autonomous treasury agent</span>
+      <div className="sg-dark-surface bg-sg-forest px-5 py-4 text-sg-canvas sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <span className="block text-[11px] font-medium uppercase tracking-[0.04em] text-sg-forest-muted">
+              Autonomous treasury agent
+            </span>
+            <h2
+              id="agent-console-heading"
+              className="m-0 mt-0.5 break-words font-tight text-xl font-medium leading-tight tracking-[-0.025em] text-sg-canvas sm:text-2xl"
+            >
+              {s.policy.agent_id}
+            </h2>
+          </div>
+
           <span
-            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 font-mono text-[11px] font-medium ${
+            className={`inline-flex shrink-0 items-center rounded-md border px-2.5 py-1 font-mono text-[11px] font-medium ${
               s.policy.is_frozen
                 ? "border-sg-hardblock bg-sg-hardblock-bg text-sg-hardblock"
                 : "border-sg-forest-muted/35 bg-white/10 text-sg-canvas"
             }`}
           >
-            {s.policy.is_frozen ? "FROZEN" : "ACTIVE POLICY"}
+            {s.policy.is_frozen ? "FROZEN" : s.policy.cost_center}
           </span>
         </div>
 
-        <h2
-          id="agent-console-heading"
-          className="mt-3 break-words font-tight text-[26px] font-medium leading-[1.08] tracking-[-0.028em] text-sg-canvas sm:text-[32px]"
-        >
-          {s.policy.agent_id}
-        </h2>
-
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs tabular-nums text-sg-forest-muted">
-          <span>Cost center: {s.policy.cost_center}</span>
-          <span aria-hidden="true">·</span>
-          <span>Velocity: {s.velocity} / 5 tx (60s)</span>
-        </div>
-        <p className="mt-1.5 font-mono text-xs tabular-nums text-[#F2C97D]">
+        <p className="m-0 mt-2 font-mono text-xs tabular-nums text-[#F2C97D]">
           Allowed GL: {allowedGlCodes.join(", ") || "None"}
         </p>
-        <p className="mt-1 font-mono text-[11px] tabular-nums text-sg-forest-muted/85">
+        <p className="m-0 mt-1 font-mono text-[11px] tabular-nums text-sg-forest-muted/85">
           Policy tiers: &lt;$10 auto · $10 to $200 Telegram · &gt;$200 kill-switch
         </p>
       </div>
@@ -234,7 +270,7 @@ export function AgentSimulator({ s, onRefresh, busy, live }: AgentSimulatorProps
       <div className="flex-1 overflow-y-auto px-5 py-4 sm:px-6">
         {turns.length === 0 && !sending ? (
           <div className="flex min-h-[220px] flex-col items-center justify-center text-center">
-            <h3 className="font-tight text-lg font-medium tracking-[-0.02em] text-sg-primary">
+            <h3 className="m-0 font-tight text-lg font-medium tracking-[-0.02em] text-sg-primary">
               Ready for live instructions
             </h3>
             <p className="mt-1.5 max-w-[40ch] text-sm text-sg-secondary">
@@ -296,13 +332,7 @@ export function AgentSimulator({ s, onRefresh, busy, live }: AgentSimulatorProps
                           <div className="space-y-1 pt-0.5 text-sg-secondary">
                             <p className="m-0">
                               <strong className="font-medium text-sg-primary">Firewall verdict:</strong>{" "}
-                              {turn.firewallResult.status === "APPROVED"
-                                ? `Settled on Solana Devnet (${turn.firewallResult.journal_id ?? "posted"}).`
-                                : turn.firewallResult.status === "SOFT_BLOCK"
-                                  ? `${turn.firewallResult.block_reason_code ?? "SOFT_BLOCK"}. Sent to Telegram for CFO approval.`
-                                  : turn.firewallResult.status === "HARD_BLOCK"
-                                    ? `${turn.firewallResult.block_reason_code ?? "HARD_BLOCK"}. Agent frozen on-chain.`
-                                    : turn.firewallResult.error || turn.firewallResult.status}
+                              {verdictSummary(turn.firewallResult)}
                             </p>
                             {turn.firewallResult.solscan_url && (
                               <a
@@ -336,7 +366,21 @@ export function AgentSimulator({ s, onRefresh, busy, live }: AgentSimulatorProps
         )}
       </div>
 
-      <div className="border-t border-sg-divider bg-sg-canvas px-5 py-3 sm:px-6">
+      <div className="border-t border-sg-divider bg-sg-canvas px-5 py-3.5 sm:px-6">
+        {s.policy.is_frozen && (
+          <div
+            role="alert"
+            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sg-hardblock bg-sg-hardblock-bg px-3.5 py-2.5 text-xs text-sg-hardblock"
+          >
+            <span className="font-medium">
+              Agent is frozen by kill-switch. Unfreeze via CFO wallet or Telegram Blink to resume transfers.
+            </span>
+            <button type="button" className="sg-btn-primary px-3 text-xs" onClick={onUnfreeze}>
+              Unfreeze agent
+            </button>
+          </div>
+        )}
+
         <details className="mb-3 rounded-xl border border-sg-divider bg-sg-surface px-3.5 py-0.5">
           <summary className="flex min-h-[44px] items-center justify-between text-xs font-medium text-sg-secondary hover:text-sg-primary">
             <span>Provisioned vendor directory ({s.vendors.length})</span>
@@ -346,7 +390,7 @@ export function AgentSimulator({ s, onRefresh, busy, live }: AgentSimulatorProps
               No whitelisted Devnet vendors found in Supabase.
             </p>
           ) : (
-            <ul className="m-0 list-none space-y-2 pb-3 pt-1 p-0">
+            <ul className="m-0 list-none space-y-2 p-0 pb-3 pt-1">
               {s.vendors.map((vendor) => (
                 <li
                   key={vendor.vendor_address}
