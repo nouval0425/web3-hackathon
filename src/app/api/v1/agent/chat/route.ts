@@ -9,6 +9,7 @@ import { notifyHardBlock, notifyVoucher } from "@/lib/server/telegram";
 import type { VendorWhitelistEntry } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 

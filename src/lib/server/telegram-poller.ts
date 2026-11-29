@@ -23,10 +23,18 @@ export function ensureLocalTelegramPoller() {
 async function runPoller(token: string, secret: string, appUrl: string, generation: number) {
   const tgBase = `https://api.telegram.org/bot${token}`;
   try {
+    const infoRes = await fetch(`${tgBase}/getWebhookInfo`, { signal: AbortSignal.timeout(8000) });
+    const info = (await infoRes.json().catch(() => null)) as { result?: { url?: string } } | null;
+    if (info?.result?.url && /^https:\/\//i.test(info.result.url)) {
+      console.log(
+        `[SpendGuard Telegram] Production webhook active (${info.result.url}); skipping local poller.`,
+      );
+      return;
+    }
     await fetch(`${tgBase}/deleteWebhook`, { method: "POST", signal: AbortSignal.timeout(8000) });
     console.log(`[SpendGuard Telegram] Local poller active -> ${appUrl}/api/webhooks/telegram`);
   } catch (err) {
-    console.error("[SpendGuard Telegram] Failed to clear webhook:", err);
+    console.error("[SpendGuard Telegram] Failed to inspect webhook:", err);
   }
 
   let offset = 0;

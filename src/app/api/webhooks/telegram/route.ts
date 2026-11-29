@@ -6,6 +6,9 @@ import { devnet } from "@/lib/server/solana";
 import { decisionSchema, decideSpend } from "@/lib/server/spending";
 import { telegram } from "@/lib/server/telegram";
 
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
 const payload = z.object({
   callback_query: z.object({
     id: z.string(),

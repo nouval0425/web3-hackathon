@@ -61,13 +61,23 @@ fn parse_keypair_json(raw: &str) -> Result<Keypair, Box<dyn std::error::Error>> 
         .map_err(|_| "FIREWALL_COSIGNER_KEYPAIR_JSON is not a valid Solana keypair".into())
 }
 
+fn required_env(name: &str) -> Result<String, Box<dyn std::error::Error>> {
+    match env::var(name) {
+        Ok(value) if !value.trim().is_empty() => Ok(value),
+        _ => Err(format!("Missing required environment variable: {name}").into()),
+    }
+}
+
 fn load_cosigner_keypair() -> Result<Keypair, Box<dyn std::error::Error>> {
     if let Ok(raw) = env::var("FIREWALL_COSIGNER_KEYPAIR_JSON") {
         if !raw.trim().is_empty() {
             return parse_keypair_json(&raw);
         }
     }
-    read_keypair_file(env::var("FIREWALL_COSIGNER_KEYPAIR_FILE")?)
+    let path = env::var("FIREWALL_COSIGNER_KEYPAIR_FILE").map_err(|_| {
+        "Missing required environment variable: set FIREWALL_COSIGNER_KEYPAIR_JSON or FIREWALL_COSIGNER_KEYPAIR_FILE"
+    })?;
+    read_keypair_file(path)
         .map_err(|_| "Unable to read the firewall co-signer keypair".into())
 }
 
@@ -83,11 +93,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("The firewall requires a Solana Devnet RPC".into());
     }
     let signing = Signing {
-        program: env::var("SPENDGUARD_PROGRAM_ID")?.parse()?,
-        authority: env::var("CFO_WALLET_PUBKEY")?.parse()?,
-        mint: env::var("USDC_MINT")?.parse()?,
-        vault_token: env::var("TREASURY_USDC_TOKEN_ACCOUNT")?.parse()?,
-        session: env::var("AGENT_SESSION_PUBKEY")?.parse()?,
+        program: required_env("SPENDGUARD_PROGRAM_ID")?.parse()?,
+        authority: required_env("CFO_WALLET_PUBKEY")?.parse()?,
+        mint: required_env("USDC_MINT")?.parse()?,
+        vault_token: required_env("TREASURY_USDC_TOKEN_ACCOUNT")?.parse()?,
+        session: required_env("AGENT_SESSION_PUBKEY")?.parse()?,
         cosigner: load_cosigner_keypair()?,
     };
     if signing.session == signing.cosigner.pubkey()
@@ -96,7 +106,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         return Err("The CFO, session and firewall keys must be distinct".into());
     }
-    let token = env::var("FIREWALL_INTERNAL_TOKEN")?;
+    let token = required_env("FIREWALL_INTERNAL_TOKEN")?;
     if token.len() < 32 {
         return Err("FIREWALL_INTERNAL_TOKEN must contain at least 32 characters".into());
     }
