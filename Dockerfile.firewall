@@ -1,0 +1,39 @@
+FROM rust:1-bookworm AS builder
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends pkg-config libssl-dev ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Copy workspace manifest + lockfile first for layer caching
+COPY Cargo.toml Cargo.lock ./
+COPY services/firewall-engine/Cargo.toml services/firewall-engine/Cargo.toml
+COPY programs/spendguard/Cargo.toml programs/spendguard/Cargo.toml
+
+# Minimal stubs so Cargo resolves workspace metadata without compiling Anchor program
+RUN mkdir -p programs/spendguard/src services/firewall-engine/src \
+  && printf "// placeholder\n" > programs/spendguard/src/lib.rs \
+  && printf "fn main() {}\n" > services/firewall-engine/src/main.rs \
+  && cargo build --release -p firewall-engine --locked \
+  && rm -rf services/firewall-engine/src
+
+COPY services/firewall-engine/src services/firewall-engine/src
+
+# Touch source so Cargo rebuilds the real binary on top of cached dependencies
+RUN touch services/firewall-engine/src/main.rs \
+  && cargo build --release -p firewall-engine --locked
+
+FROM debian:bookworm-slim AS runtime
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates libssl3 \
+  && rm -rf /var/lib/apt/lists/* \
+  && useradd --system --create-home appuser
+
+COPY --from=builder /app/target/release/firewall-engine /usr/local/bin/firewall-engine
+
+USER appuser
+EXPOSE 8081
+
+CMD ["/usr/local/bin/firewall-engine"]

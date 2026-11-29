@@ -121,9 +121,19 @@ export async function signAgentSpend(
   prepared: Omit<Prepared, "signature">,
   spend: ExpectedSpend,
 ): Promise<Prepared> {
-  const loaded: unknown = await readFile(configured("AGENT_SESSION_KEYPAIR_FILE"), "utf8")
-    .then((data) => JSON.parse(data))
-    .catch(() => { throw new HttpError(503, "Agent signing key is unavailable"); });
+  const inlineKeypair = process.env.AGENT_SESSION_KEYPAIR_JSON?.trim();
+  let loaded: unknown;
+  if (inlineKeypair) {
+    try {
+      loaded = JSON.parse(inlineKeypair);
+    } catch {
+      throw new HttpError(503, "AGENT_SESSION_KEYPAIR_JSON is invalid JSON");
+    }
+  } else {
+    loaded = await readFile(configured("AGENT_SESSION_KEYPAIR_FILE"), "utf8")
+      .then((data) => JSON.parse(data))
+      .catch(() => { throw new HttpError(503, "Agent signing key is unavailable"); });
+  }
   if (!Array.isArray(loaded) || loaded.length !== 64
     || !loaded.every((value: unknown) => Number.isInteger(value) && Number(value) >= 0 && Number(value) <= 255)) {
     throw new HttpError(503, "Agent signing key is invalid");

@@ -120,3 +120,12 @@
 - Status: COMPLETED
 - Extracted clean transparent anti-aliased PNG assets from the supplied SpendGuard brand mark (`public/logo-spendguard.png` horizontal lockup, `public/logo-spendguard-mark.png` square icon mark, and `src/app/icon.png` 128x128 browser favicon) while preserving the opaque white toggle knob inside the orange pill and removing `src/app/icon.svg`.
 - Replaced the dot-and-text wordmark across `LandingHero.tsx`, `LandingArchitecture.tsx`, `TopBar.tsx`, `Workspace.tsx`, and `src/app/landing.css`, and verified `bun run typecheck` (0 errors).
+
+
+## [2026-11-29] Railway Deployment Setup & Cloud JSON Keypair Support
+
+- Status: COMPLETED
+- Updated `services/firewall-engine/src/main.rs` to bind automatically to Railway's `PORT` (`0.0.0.0:$PORT`) when `FIREWALL_BIND` is unset, and to load `FIREWALL_COSIGNER_KEYPAIR_JSON` inline before falling back to `FIREWALL_COSIGNER_KEYPAIR_FILE`.
+- Updated `src/lib/server/solana.ts` (`signAgentSpend`) to read `AGENT_SESSION_KEYPAIR_JSON` inline before falling back to `AGENT_SESSION_KEYPAIR_FILE` so Next.js serverless deployments (Vercel) can sign without local keypair files.
+- Added `Dockerfile.firewall` (multi-stage Rust Bookworm + `debian:bookworm-slim` with `ca-certificates` and `libssl3`), `railway.toml` (`/health` check), and `.dockerignore`.
+- Verified `cargo test -p firewall-engine` (3/3 passed) and `bun run typecheck` (0 errors).

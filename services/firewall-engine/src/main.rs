@@ -15,7 +15,7 @@ use rules::Reason;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use solana_keypair::read_keypair_file;
+use solana_keypair::{read_keypair_file, Keypair};
 use solana_signer::Signer;
 use std::{
     env,
@@ -51,6 +51,26 @@ fn load_dotenv() {
     }
 }
 
+fn parse_keypair_json(raw: &str) -> Result<Keypair, Box<dyn std::error::Error>> {
+    let bytes: Vec<u8> = serde_json::from_str(raw.trim())
+        .map_err(|_| "FIREWALL_COSIGNER_KEYPAIR_JSON must be a JSON array of 64 bytes")?;
+    if bytes.len() != 64 {
+        return Err("FIREWALL_COSIGNER_KEYPAIR_JSON must contain exactly 64 bytes".into());
+    }
+    Keypair::try_from(bytes.as_slice())
+        .map_err(|_| "FIREWALL_COSIGNER_KEYPAIR_JSON is not a valid Solana keypair".into())
+}
+
+fn load_cosigner_keypair() -> Result<Keypair, Box<dyn std::error::Error>> {
+    if let Ok(raw) = env::var("FIREWALL_COSIGNER_KEYPAIR_JSON") {
+        if !raw.trim().is_empty() {
+            return parse_keypair_json(&raw);
+        }
+    }
+    read_keypair_file(env::var("FIREWALL_COSIGNER_KEYPAIR_FILE")?)
+        .map_err(|_| "Unable to read the firewall co-signer keypair".into())
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     load_dotenv();
@@ -68,8 +88,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         mint: env::var("USDC_MINT")?.parse()?,
         vault_token: env::var("TREASURY_USDC_TOKEN_ACCOUNT")?.parse()?,
         session: env::var("AGENT_SESSION_PUBKEY")?.parse()?,
-        cosigner: read_keypair_file(env::var("FIREWALL_COSIGNER_KEYPAIR_FILE")?)
-            .map_err(|_| "Unable to read the firewall co-signer keypair")?,
+        cosigner: load_cosigner_keypair()?,
     };
     if signing.session == signing.cosigner.pubkey()
         || signing.authority == signing.session
@@ -91,7 +110,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             signing,
             auth: Sha256::digest(token).into(),
         }));
-    let address = env::var("FIREWALL_BIND").unwrap_or_else(|_| "127.0.0.1:8081".into());
+    let address = env::var("FIREWALL_BIND").unwrap_or_else(|_| match env::var("PORT") {
+        Ok(port) if !port.trim().is_empty() => format!("0.0.0.0:{}", port.trim()),
+        _ => "127.0.0.1:8081".into(),
+    });
     let listener = tokio::net::TcpListener::bind(&address).await?;
     println!("SpendGuard firewall engine listening on http://{address}");
     axum::serve(listener, app).await?;
@@ -229,4 +251,19 @@ fn unavailable(message: impl Into<String>) -> (StatusCode, Json<Value>) {
 
 fn error(status: StatusCode, message: impl Into<String>) -> (StatusCode, Json<Value>) {
     (status, Json(json!({"error": message.into()})))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_inline_json_keypair_and_rejects_bad_length() {
+        let generated = Keypair::new();
+        let encoded = serde_json::to_string(&generated.to_bytes().to_vec()).unwrap();
+        let parsed = parse_keypair_json(&encoded).unwrap();
+        assert_eq!(parsed.pubkey(), generated.pubkey());
+        assert!(parse_keypair_json("[1,2,3]").is_err());
+        assert!(parse_keypair_json("not-json").is_err());
+    }
 }
